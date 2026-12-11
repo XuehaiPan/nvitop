@@ -72,7 +72,12 @@ include = ["nvitop", "nvitop.*"]
 # Sync with requires-python
 python_version = "3.8"
 mypy_path = [".", "nvitop-exporter"]
-exclude = ["nvitop-exporter/setup.py"]
+exclude = [
+    "nvitop-exporter/setup.py",
+    '^tests/.*\.py$',
+    '^(third|3rd)[_\-]?party/.*$',
+    '^\.?venv/.*$',
+]
 pretty = true
 show_column_numbers = true
 show_error_codes = true
@@ -95,6 +100,7 @@ no_site_packages = true
 
 [tool.pylint]
 main.py-version = "3.8"
+main.ignore-paths = ['^tests/$', '^(third|3rd)[_\-]?party/$']
 basic.good-names = ["x", "y", "dx", "dy", "p", "s", "fg", "bg", "n", "ui", "tx", "rx"]
 format.max-line-length = 120
 messages-control.disable = [
