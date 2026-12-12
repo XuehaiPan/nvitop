@@ -434,9 +434,10 @@ class ResourceMetricCollector:  # pylint: disable=too-many-instance-attributes
                 self.leaf_devices.append(device)
 
         self.root_pids: set[int] = resolved_root_pids
-        self._positive_processes: WeakSet[HostProcess] = WeakSet(
-            HostProcess(pid) for pid in self.root_pids
-        )
+        # HostProcess caches instances weakly. Keep the roots alive even before
+        # they or their descendants start using the GPU.
+        self._root_processes = [HostProcess(pid) for pid in self.root_pids]
+        self._positive_processes: WeakSet[HostProcess] = WeakSet(self._root_processes)
         self._negative_processes: WeakSet[HostProcess] = WeakSet()
 
         self._last_timestamp: float = timer() - 2.0 * self.interval
