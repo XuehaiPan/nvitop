@@ -241,11 +241,15 @@ def select_devices(
 
         return wrapped
 
+    # NA compares greater than any number but cannot establish a memory minimum.
     if min_free_memory is not None:
         loosen_min_free_memory = min_free_memory * (1.0 - tolerance)
         available_devices = filter(  # type: ignore[assignment]
             filter_func(
-                lambda device: device.memory_free >= loosen_min_free_memory,
+                lambda device: (
+                    not math.isnan(device.memory_free)
+                    and device.memory_free >= loosen_min_free_memory
+                ),
                 lambda device: device.memory_free >= min_free_memory,
             ),
             available_devices,
@@ -254,7 +258,10 @@ def select_devices(
         loosen_min_total_memory = min_total_memory * (1.0 - tolerance)
         available_devices = filter(  # type: ignore[assignment]
             filter_func(
-                lambda device: device.memory_total >= loosen_min_total_memory,
+                lambda device: (
+                    not math.isnan(device.memory_total)
+                    and device.memory_total >= loosen_min_total_memory
+                ),
                 lambda device: device.memory_total >= min_total_memory,
             ),
             available_devices,
