@@ -115,33 +115,29 @@ An interactive NVIDIA-GPU process viewer and beyond, the one-stop solution for G
 
 **NOTE:** The [NVIDIA Management Library (*NVML*)](https://developer.nvidia.com/nvidia-management-library-nvml) is a C-based programmatic interface for monitoring and managing various states. The runtime version of the NVML library ships with the NVIDIA display driver (available at [Download Drivers | NVIDIA](https://www.nvidia.com/Download/index.aspx)), or can be downloaded as part of the NVIDIA CUDA Toolkit (available at [CUDA Toolkit | NVIDIA Developer](https://developer.nvidia.com/cuda-downloads)). The lists of OS platforms and NVIDIA-GPUs supported by the NVML library can be found in the [NVML API Reference](https://docs.nvidia.com/deploy/nvml-api/nvml-api-reference.html).
 
-This repository contains a Bash script to install/upgrade the NVIDIA drivers for Ubuntu Linux. For example:
+Use [`install-nvidia-driver.sh`](https://github.com/XuehaiPan/nvitop/blob/main/install-nvidia-driver.sh) to install or upgrade NVIDIA drivers on Ubuntu. Preview changes from the local APT cache with `--dry-run`. Before confirmation, a privileged run refreshes APT and may add the Graphics Drivers PPA.
 
 ```bash
 git clone --depth=1 https://github.com/XuehaiPan/nvitop.git && cd nvitop
+bash install-nvidia-driver.sh --latest --dry-run
 
-# Change to tty3 console (required for desktop users with GUI (tty2))
-# Optional for SSH users
+# Switch to a text console before installing from a desktop session. Skip this over SSH.
 sudo chvt 3  # or use keyboard shortcut: Ctrl-LeftAlt-F3
 
-bash install-nvidia-driver.sh --package=nvidia-driver-595  # install the R595 driver from ppa:graphics-drivers
-bash install-nvidia-driver.sh --latest                     # install the latest driver from ppa:graphics-drivers
-bash install-nvidia-driver.sh --latest --open              # install the latest open-kernel-module driver
-bash install-nvidia-driver.sh --latest --server            # install the latest server driver
-bash install-nvidia-driver.sh --latest --server --open     # install the latest server open-kernel-module driver
+# Choose one of these commands.
+bash install-nvidia-driver.sh --latest                     # install or update to the latest branch
+bash install-nvidia-driver.sh --latest --open              # select a package ending in `-open`
+bash install-nvidia-driver.sh --latest --server            # use the server family
+bash install-nvidia-driver.sh --latest --server --open     # select a package ending in `-server-open`
+bash install-nvidia-driver.sh --package=nvidia-driver-620  # request a specific APT package
+bash install-nvidia-driver.sh --upgrade-only               # upgrade an already installed NVIDIA driver
 ```
 
-<p align="center">
-  <img width="100%" src="https://user-images.githubusercontent.com/16078332/174480112-e9a35edc-8f42-438e-a103-1d0ce998b381.png" alt="install-nvidia-driver">
-  <br/>
-  NVIDIA driver installer for Ubuntu Linux.
-</p>
+On a fresh machine, `--latest` prefers the newest standard package without `-open`. If a driver is already installed, the installer keeps its package name by default and `--latest` selects the newest branch with matching suffixes. An explicit `--package` takes precedence over `--latest`. `--proprietary` and `--open` match package names, so a transitional package such as `nvidia-driver-620` can still install `nvidia-driver-620-open`.
 
-Run `bash install-nvidia-driver.sh --help` for more information.
+Before unloading the driver, the installer stops active `nvidia-dcgm`, `nvidia-fabricmanager` and `nvidia-persistenced` services. If it detects processes using NVIDIA devices, it also stops active `gdm3` and `lightdm` display managers. On exit, even after a failure or interruption, it restarts the services it stopped unless APT removed them. After installation, it also starts `nvidia-persistenced` if installed and inactive.
 
-The installer preserves the installed driver's standard/server family and proprietary/open kernel-module flavor by default. Use `--server` to select server packages; without `--latest`, it selects the server counterpart of the installed major version. With `--package=PKG`, the family is detected from the package name, so this option can also switch back to a standard driver. `--upgrade-only` keeps the installed package and rejects family or flavor changes.
-
-The installer stops active `nvidia-dcgm`, `nvidia-fabricmanager`, and `nvidia-persistenced` services alongside display manager services before unloading the driver. Services stopped by the installer are restarted on completion, failure, or interruption; missing or inactive services are skipped.
+Run `bash install-nvidia-driver.sh --help` for details.
 
 <a name="curses">*</a> The `curses` library is a built-in module of Python on Unix-like systems, and it is supported by a third-party package called `windows-curses` on Windows using PDCurses. Inconsistent behavior of `nvitop` may occur on different terminal emulators on Windows, such as missing mouse support.
 
@@ -1027,7 +1023,7 @@ The [device module](https://nvitop.readthedocs.io/en/latest/api/device.html) pro
 In [1]: from nvitop import (
    ...:     host,
    ...:     Device, PhysicalDevice, CudaDevice,
-   ...:     parse_cuda_visible_devices, normalize_cuda_visible_devices
+   ...:     parse_cuda_visible_devices, normalize_cuda_visible_devices,
    ...:     HostProcess, GpuProcess,
    ...:     NA,
    ...: )

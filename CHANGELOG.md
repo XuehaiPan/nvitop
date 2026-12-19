@@ -14,15 +14,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Add `nvidia-ml-py` 13.620.70 to support list by [@XuehaiPan](https://github.com/XuehaiPan).
+- Add `--force` to `install-nvidia-driver.sh` to allow driver changes despite failures during GPU process inspection, termination, or kernel module removal by [@XuehaiPan](https://github.com/XuehaiPan).
 
 ### Changed
 
 - Use percentage suffixes in TUI and Grafana column headers, such as `CPU%` and `GMBW%` rather than `%CPU` and `%GMBW`.
+- Require Grafana 12.3 or later for the `nvitop-exporter` dashboard by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
 
 ### Fixed
 
 - Fix missing GPU process metrics when no other code holds the root `HostProcess` objects used by `ResourceMetricCollector`.
 - Reduce spurious zero CPU utilization readings in the process-metrics screen and treeview by [@arinawang11](https://github.com/arinawang11) in [#237](https://github.com/XuehaiPan/nvitop/pull/237).
+- Fix driver detection in `install-nvidia-driver.sh` for partial installations and transitional packages (e.g., `nvidia-driver-620` → `nvidia-driver-620-open`) by [@XuehaiPan](https://github.com/XuehaiPan).
+- Show a full red `N/A` gauge in the Grafana overview when a metric has no samples in the final 60 seconds of the selected time range by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
+- Scale process RSS bars to each host's RAM and GPU memory bars to each device's VRAM in Grafana by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
+- Fix missing GPU processes when the Grafana dashboard uses a non-default Prometheus data source by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
+- Remove stale network metrics from `nvitop-exporter` when interfaces disappear, preventing stale series from accumulating by [@myl7](https://github.com/myl7) in [#239](https://github.com/XuehaiPan/nvitop/pull/239).
 
 ### Removed
 
