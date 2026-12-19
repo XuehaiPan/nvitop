@@ -238,7 +238,7 @@ def main() -> int:  # pylint: disable=too-many-locals,too-many-statements
     )
 
     devices = sorted(
-        physical_devices + mig_devices,  # type: ignore[operator]
+        physical_devices + mig_devices,
         key=lambda d: (d.index,) if isinstance(d.index, int) else d.index,
     )
     for device in devices:

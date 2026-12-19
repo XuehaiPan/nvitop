@@ -367,7 +367,7 @@ class NaType(str):
             return float(self)
         return NotImplemented
 
-    def __rmod__(self, other: object) -> float:
+    def __rmod__(self, other: object) -> float:  # type: ignore[override]
         """Return :data:`math.nan` if the operand is a number (``other % NA``).
 
         >>> 1024 % NA
