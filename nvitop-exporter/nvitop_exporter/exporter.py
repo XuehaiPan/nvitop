@@ -52,11 +52,10 @@ class PrometheusExporter:  # pylint: disable=too-many-instance-attributes
         self.hostname = hostname or get_ip_address()
         self.registry = registry
         self.interval = interval
+        self.alive_interfaces: set[str] = set()
         self.alive_pids: dict[Device, set[tuple[int, str]]] = {
             device: set() for device in self.devices
         }
-
-        self.alive_interfaces: set[str] = set()
 
         self.info = Info(
             'nvitop',
@@ -485,7 +484,7 @@ class PrometheusExporter:  # pylint: disable=too-many-instance-attributes
                 self.update_device(device)
             time.sleep(max(0.0, next_update_time - time.monotonic()))
 
-    def update_host(self) -> None:
+    def update_host(self) -> None:  # pylint: disable=too-many-locals
         """Update metrics for the host."""
         load_average = host.load_average()
         if load_average is None:
@@ -512,6 +511,10 @@ class PrometheusExporter:  # pylint: disable=too-many-instance-attributes
         ):
             gauge.labels(self.hostname).set(value)
 
+        alive_interfaces = self.alive_interfaces
+        previous_alive_interfaces = alive_interfaces.copy()
+        alive_interfaces.clear()
+
         for interface, net_io_counter in net_io_counters.items():
             for gauge, value in (
                 (self.host_net_io_tx_data, net_io_counter.bytes_sent / MiB),
@@ -521,17 +524,18 @@ class PrometheusExporter:  # pylint: disable=too-many-instance-attributes
             ):
                 gauge.labels(hostname=self.hostname, interface=interface).set(value)
 
-        # Remove series only after collecting a complete network snapshot.
-        alive_interfaces = set(net_io_counters)
-        for interface in self.alive_interfaces.difference(alive_interfaces):
-            for gauge in (
+        alive_interfaces.update(net_io_counters)
+        for interface in previous_alive_interfaces.difference(alive_interfaces):
+            for collector in (
                 self.host_net_io_tx_data,
                 self.host_net_io_rx_data,
                 self.host_net_io_tx_packets,
                 self.host_net_io_rx_packets,
             ):
-                gauge.remove(self.hostname, interface)
-        self.alive_interfaces = alive_interfaces
+                try:
+                    collector.remove(self.hostname, interface)
+                except KeyError:  # noqa: PERF203
+                    pass
 
         for partition, disk_io_counter in disk_io_counters.items():
             for gauge, value in (
