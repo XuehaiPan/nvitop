@@ -64,7 +64,7 @@ import sys
 import warnings
 from typing import TYPE_CHECKING, Literal, cast, overload
 
-from nvitop.api import Device, GpuProcess, Snapshot, colored, host, human2bytes, libnvml
+from nvitop.api import Device, GpuProcess, NaType, Snapshot, colored, host, human2bytes, libnvml
 from nvitop.version import __version__
 
 
@@ -241,16 +241,19 @@ def select_devices(
 
         return wrapped
 
-    # `NA` compares greater than any number but cannot establish a memory minimum.
+    # `NA` compares greater than any number, so check for missing readings explicitly.
+    def at_least(value: float | NaType, minimum: float, /) -> bool:
+        return not math.isnan(value) and value >= minimum
+
+    def at_most(value: float | NaType, maximum: float, /) -> bool:
+        return not math.isnan(value) and value <= maximum
+
     if min_free_memory is not None:
         loosen_min_free_memory = min_free_memory * (1.0 - tolerance)
         available_devices = filter(  # type: ignore[assignment]
             filter_func(
-                lambda device: (
-                    not math.isnan(device.memory_free)
-                    and device.memory_free >= loosen_min_free_memory
-                ),
-                lambda device: device.memory_free >= min_free_memory,
+                lambda device: at_least(device.memory_free, loosen_min_free_memory),
+                lambda device: at_least(device.memory_free, min_free_memory),
             ),
             available_devices,
         )
@@ -258,11 +261,8 @@ def select_devices(
         loosen_min_total_memory = min_total_memory * (1.0 - tolerance)
         available_devices = filter(  # type: ignore[assignment]
             filter_func(
-                lambda device: (
-                    not math.isnan(device.memory_total)
-                    and device.memory_total >= loosen_min_total_memory
-                ),
-                lambda device: device.memory_total >= min_total_memory,
+                lambda device: at_least(device.memory_total, loosen_min_total_memory),
+                lambda device: at_least(device.memory_total, min_total_memory),
             ),
             available_devices,
         )
@@ -270,8 +270,8 @@ def select_devices(
         loosen_max_gpu_utilization = max_gpu_utilization + 100.0 * tolerance
         available_devices = filter(  # type: ignore[assignment]
             filter_func(
-                lambda device: device.gpu_utilization <= loosen_max_gpu_utilization,
-                lambda device: device.gpu_utilization <= max_gpu_utilization,
+                lambda device: at_most(device.gpu_utilization, loosen_max_gpu_utilization),
+                lambda device: at_most(device.gpu_utilization, max_gpu_utilization),
             ),
             available_devices,
         )
@@ -279,8 +279,8 @@ def select_devices(
         loosen_max_memory_utilization = max_memory_utilization + 100.0 * tolerance
         available_devices = filter(  # type: ignore[assignment]
             filter_func(
-                lambda device: device.memory_utilization <= loosen_max_memory_utilization,
-                lambda device: device.memory_utilization <= max_memory_utilization,
+                lambda device: at_most(device.memory_utilization, loosen_max_memory_utilization),
+                lambda device: at_most(device.memory_utilization, max_memory_utilization),
             ),
             available_devices,
         )
