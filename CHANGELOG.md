@@ -19,11 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Use percentage suffixes in TUI and Grafana column headers, such as `CPU%` and `GMBW%` rather than `%CPU` and `%GMBW`.
+- Require Grafana 12.3 or later for the `nvitop-exporter` dashboard by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
 
 ### Fixed
 
 - Reduce spurious zero CPU utilization readings in the process-metrics screen and treeview by [@arinawang11](https://github.com/arinawang11) in [#237](https://github.com/XuehaiPan/nvitop/pull/237).
 - Fix driver detection in `install-nvidia-driver.sh` for partial installations and transitional packages (e.g., `nvidia-driver-620` → `nvidia-driver-620-open`) by [@XuehaiPan](https://github.com/XuehaiPan).
+- Show a full red `N/A` gauge in the Grafana overview when a metric has no samples in the final 60 seconds of the selected time range by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
+- Scale process RSS bars to each host's RAM and GPU memory bars to each device's VRAM in Grafana by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
+- Fix missing GPU processes when the Grafana dashboard uses a non-default Prometheus data source by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
 
 ### Removed
 
