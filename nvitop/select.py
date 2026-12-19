@@ -241,7 +241,7 @@ def select_devices(
 
         return wrapped
 
-    # NA compares greater than any number but cannot establish a memory minimum.
+    # `NA` compares greater than any number but cannot establish a memory minimum.
     if min_free_memory is not None:
         loosen_min_free_memory = min_free_memory * (1.0 - tolerance)
         available_devices = filter(  # type: ignore[assignment]

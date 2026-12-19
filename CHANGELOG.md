@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Skip GPUs with unknown free or total memory when applying the corresponding minimum in `nvisel` and `select_devices()` by [@Chorispora](https://github.com/Chorispora) in [#244](https://github.com/XuehaiPan/nvitop/pull/244).
 - Fix missing GPU process metrics when no other code holds the root `HostProcess` objects used by `ResourceMetricCollector` by [@Chorispora](https://github.com/Chorispora) in [#243](https://github.com/XuehaiPan/nvitop/pull/243).
 - Reduce spurious zero CPU utilization readings in the process-metrics screen and treeview by [@arinawang11](https://github.com/arinawang11) in [#237](https://github.com/XuehaiPan/nvitop/pull/237).
 - Fix driver detection in `install-nvidia-driver.sh` for partial installations and transitional packages (e.g., `nvidia-driver-620` → `nvidia-driver-620-open`) by [@XuehaiPan](https://github.com/XuehaiPan).
@@ -30,7 +31,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scale process RSS bars to each host's RAM and GPU memory bars to each device's VRAM in Grafana by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
 - Fix missing GPU processes when the Grafana dashboard uses a non-default Prometheus data source by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
 - Remove stale network metrics from `nvitop-exporter` when interfaces disappear, preventing stale series from accumulating by [@myl7](https://github.com/myl7) in [#239](https://github.com/XuehaiPan/nvitop/pull/239).
-- Exclude devices with unavailable memory readings when `nvisel` checks a free or total memory minimum.
 
 ### Removed
 
