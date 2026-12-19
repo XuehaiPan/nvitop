@@ -1486,13 +1486,10 @@ class Device:  # pylint: disable=too-many-instance-attributes,too-many-public-me
         return NA
 
     def memory_temperature(self) -> int | NaType:  # in Celsius
-        """Memory (VRAM) temperature in degrees C.
-
-        This value is only reported by GPUs whose memory exposes a temperature sensor to NVML
-        (e.g., HBM-based data center GPUs). Many consumer GPUs report :const:`nvitop.NA`.
+        """GPU memory temperature in degrees C.
 
         Returns: Union[int, NaType]
-            The memory temperature in Celsius degrees, or :const:`nvitop.NA` when not applicable.
+            The GPU memory temperature in degrees Celsius, or :const:`nvitop.NA` if unavailable.
 
         Command line equivalent:
 

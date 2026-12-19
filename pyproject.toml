@@ -48,7 +48,7 @@ classifiers = [
 ]
 dependencies = [
     # Sync with nvitop/version.py and requirements.txt
-    "nvidia-ml-py >= 11.450.51, < 13.616.0a0",
+    "nvidia-ml-py >= 11.450.51, < 13.621.0a0",
     "psutil >= 5.6.6",
     "colorama >= 0.4.0; platform_system == 'Windows'",
     "windows-curses >= 2.2.0; platform_system == 'Windows'",
@@ -72,7 +72,12 @@ include = ["nvitop", "nvitop.*"]
 # Sync with requires-python
 python_version = "3.8"
 mypy_path = [".", "nvitop-exporter"]
-exclude = ["nvitop-exporter/setup.py"]
+exclude = [
+    "nvitop-exporter/setup.py",
+    '^tests/.*\.py$',
+    '^(third|3rd)[_\-]?party/.*$',
+    '^\.?venv/.*$',
+]
 pretty = true
 show_column_numbers = true
 show_error_codes = true
@@ -95,6 +100,7 @@ no_site_packages = true
 
 [tool.pylint]
 main.py-version = "3.8"
+main.ignore-paths = ['^tests/$', '^(third|3rd)[_\-]?party/$']
 basic.good-names = ["x", "y", "dx", "dy", "p", "s", "fg", "bg", "n", "ui", "tx", "rx"]
 format.max-line-length = 120
 messages-control.disable = [
@@ -159,25 +165,25 @@ select = [
 ignore = [
     # E501: line too long
     # W505: doc line too long
-    # too long docstring due to long example blocks
+    # Long examples can exceed the docstring line limit.
     "E501",
     "W505",
-    # ANN401: dynamically typed expressions (typing.Any) are disallowed
+    # ANN401: dynamically typed expressions (`typing.Any`) are disallowed
     "ANN401",
     # FURB189: use the `UserDict`, `UserList`, and `UserString` instead
-    # internally subclassing `dict`, `list`, and `str`
+    # Internally subclass `dict`, `list`, and `str`.
     "FURB189",
     # S101: use of `assert` detected
-    # internal use and may never raise at runtime
+    # Internal assertions may never raise at runtime.
     "S101",
     # SIM105: use `contextlib.suppress(...)` instead of try-except-pass
-    # reduce unnecessary function call
+    # Reduce unnecessary function call.
     "SIM105",
     # TRY003: avoid specifying long messages outside the exception class
-    # long messages are necessary for clarity
+    # Long messages are necessary for clarity.
     "TRY003",
-    # FURB152: literals that are similar to constants in `math` module.
-    # change code semantics
+    # FURB152: literals that are similar to constants in `math` module
+    # Replacing these literals can change code semantics.
     "FURB152",
 ]
 
@@ -215,8 +221,8 @@ ignore = [
 
 [tool.ruff.lint.isort]
 known-first-party = ["nvitop", "nvitop_exporter"]
-extra-standard-library = ["typing_extensions"]
 known-local-folder = ["tests"]
+extra-standard-library = ["typing_extensions"]
 lines-after-imports = 2
 
 [tool.ruff.lint.pydocstyle]

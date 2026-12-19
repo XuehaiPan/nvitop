@@ -1,2 +1,106 @@
-* text eol=lf
-*.bat eol=crlf
+# Auto-detect text files and normalize line endings
+* text=auto
+
+# Python
+*.py text diff=python
+*.pyi text diff=python
+
+# C / C++ / CUDA
+*.c text diff=cpp
+*.cc text diff=cpp
+*.cpp text diff=cpp
+*.cxx text diff=cpp
+*.h text diff=cpp
+*.hpp text diff=cpp
+*.cu text diff=cpp
+*.cuh text diff=cpp
+
+# Rust
+*.rs text diff=rust
+
+# Go
+*.go text diff=golang
+
+# Web
+*.js text
+*.jsx text
+*.ts text
+*.tsx text
+*.mjs text
+*.css text
+*.scss text
+*.html text
+*.htm text
+*.vue text
+*.json text
+*.yaml text
+*.yml text
+*.toml text
+
+# Markdown / docs
+*.md text
+*.rst text
+
+# Shell / build
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+Makefile text eol=lf
+Dockerfile text
+
+# Images (binary)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg binary
+
+# Video (binary)
+*.avi binary
+*.mkv binary
+*.mov binary
+*.mp4 binary
+*.webm binary
+
+# Archives / compiled (binary)
+*.7z binary
+*.bz2 binary
+*.gz binary
+*.lz4 binary
+*.rar binary
+*.tar binary
+*.tgz binary
+*.xz binary
+*.zip binary
+*.zst binary
+*.whl binary
+*.pyc binary
+
+# Lock files
+*.lock text -diff
+
+# Git LFS (ML large files)
+*.arrow filter=lfs diff=lfs merge=lfs -text
+*.bin filter=lfs diff=lfs merge=lfs -text
+*.ckpt filter=lfs diff=lfs merge=lfs -text
+*.ftz filter=lfs diff=lfs merge=lfs -text
+*.h5 filter=lfs diff=lfs merge=lfs -text
+*.joblib filter=lfs diff=lfs merge=lfs -text
+*.mlmodel filter=lfs diff=lfs merge=lfs -text
+*.model filter=lfs diff=lfs merge=lfs -text
+*.msgpack filter=lfs diff=lfs merge=lfs -text
+*.npy filter=lfs diff=lfs merge=lfs -text
+*.npz filter=lfs diff=lfs merge=lfs -text
+*.onnx filter=lfs diff=lfs merge=lfs -text
+*.ot filter=lfs diff=lfs merge=lfs -text
+*.parquet filter=lfs diff=lfs merge=lfs -text
+*.pb filter=lfs diff=lfs merge=lfs -text
+*.pickle filter=lfs diff=lfs merge=lfs -text
+*.pkl filter=lfs diff=lfs merge=lfs -text
+*.pt filter=lfs diff=lfs merge=lfs -text
+*.pth filter=lfs diff=lfs merge=lfs -text
+*.safetensors filter=lfs diff=lfs merge=lfs -text
+*.tflite filter=lfs diff=lfs merge=lfs -text
+*.wasm filter=lfs diff=lfs merge=lfs -text
+*tfevents* filter=lfs diff=lfs merge=lfs -text
