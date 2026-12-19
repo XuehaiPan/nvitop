@@ -84,7 +84,7 @@ The exporter does not implement HTTP basic auth, OAuth, or IP allowlisting. Foll
 ## Grafana Dashboard
 
 A Grafana dashboard is provided to visualize the metrics collected by the exporter.
-The dashboard requires Grafana 12.2 or later.
+The dashboard requires Grafana 12.3 or later.
 The source of the dashboard is [`dashboard.json`](grafana/dashboard.json).
 The Grafana dashboard can also be imported as by ID [22589](https://grafana.com/grafana/dashboards/22589-nvitop-dashboard).
 

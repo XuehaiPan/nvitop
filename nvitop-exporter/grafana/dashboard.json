@@ -21,7 +21,7 @@
       "type": "grafana",
       "id": "grafana",
       "name": "Grafana",
-      "version": "12.2.0"
+      "version": "12.3.0"
     },
     {
       "type": "datasource",
@@ -882,12 +882,8 @@
                 "value": "mbytes"
               },
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "mode": "gradient",
-                  "type": "gauge",
-                  "valueDisplayMode": "color"
-                }
+                "id": "custom.styleField",
+                "value": "rss_bar"
               },
               {
                 "id": "custom.minWidth",
@@ -906,16 +902,24 @@
                 "value": "mbytes"
               },
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "mode": "gradient",
-                  "type": "gauge",
-                  "valueDisplayMode": "color"
-                }
+                "id": "custom.styleField",
+                "value": "gpu_bar"
               },
               {
                 "id": "custom.minWidth",
                 "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(rss|gpu)_bar$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
               }
             ]
           },
@@ -1154,9 +1158,9 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "disableTextWrap": false,
-          "editorMode": "builder",
+          "editorMode": "code",
           "exemplar": false,
-          "expr": "host_virtual_memory_total_MiB{hostname=~\"$hostname\"}",
+          "expr": "label_replace(\n  count_values without () (\"rss_bar\",\n    process_memory_percent_Percentage{hostname=~\"$hostname\", username=~\"$username\"} >= 0\n  ),\n  \"rss_bar\", `${memory_bar:raw}`, \"rss_bar\", \"(.+)\"\n)",
           "format": "table",
           "fullMetaSearch": false,
           "hide": false,
@@ -1164,7 +1168,7 @@
           "instant": true,
           "legendFormat": "__auto",
           "range": false,
-          "refId": "host memory total",
+          "refId": "rss bar",
           "useBackend": false
         },
         {
@@ -1173,9 +1177,9 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "disableTextWrap": false,
-          "editorMode": "builder",
+          "editorMode": "code",
           "exemplar": false,
-          "expr": "gpu_memory_total_MiB{hostname!~\"$hostname\"}",
+          "expr": "label_replace(\n  count_values without () (\"gpu_bar\",\n    100 * process_gpu_memory_MiB{hostname=~\"$hostname\", username=~\"$username\"}\n      / ignoring (pid, username) group_left() (gpu_memory_total_MiB{hostname=~\"$hostname\"} > 0) >= 0\n  ),\n  \"gpu_bar\", `${memory_bar:raw}`, \"gpu_bar\", \"(.+)\"\n)",
           "format": "table",
           "fullMetaSearch": false,
           "hide": false,
@@ -1183,44 +1187,12 @@
           "instant": true,
           "legendFormat": "__auto",
           "range": false,
-          "refId": "gpu memory total",
+          "refId": "gpu bar",
           "useBackend": false
         }
       ],
       "title": "GPU Processes",
       "transformations": [
-        {
-          "id": "configFromData",
-          "options": {
-            "applyTo": {
-              "id": "byType",
-              "options": "number"
-            },
-            "configRefId": "host memory total",
-            "mappings": [
-              {
-                "fieldName": "Value #rss memory",
-                "handlerKey": "max"
-              }
-            ]
-          }
-        },
-        {
-          "id": "configFromData",
-          "options": {
-            "applyTo": {
-              "id": "byType",
-              "options": "number"
-            },
-            "configRefId": "gpu memory total",
-            "mappings": [
-              {
-                "fieldName": "Value #gpu memory",
-                "handlerKey": "max"
-              }
-            ]
-          }
-        },
         {
           "id": "merge",
           "options": {}
@@ -1290,6 +1262,12 @@
                 ],
                 "operation": "aggregate"
               },
+              "gpu_bar": {
+                "aggregations": [
+                  "lastNotNull"
+                ],
+                "operation": "aggregate"
+              },
               "hostname": {
                 "aggregations": [],
                 "operation": "groupby"
@@ -1301,6 +1279,12 @@
               "pid": {
                 "aggregations": [],
                 "operation": "groupby"
+              },
+              "rss_bar": {
+                "aggregations": [
+                  "lastNotNull"
+                ],
+                "operation": "aggregate"
               },
               "status": {
                 "aggregations": [
@@ -1353,9 +1337,11 @@
               "Value #rss memory (lastNotNull)": "RSS MEMORY",
               "Value #running time (lastNotNull)": "TIME",
               "command (lastNotNull)": "COMMAND",
+              "gpu_bar (lastNotNull)": "gpu_bar",
               "hostname": "HOSTNAME",
               "index": "DEVICE",
               "pid": "PID",
+              "rss_bar (lastNotNull)": "rss_bar",
               "status (lastNotNull)": "STATUS",
               "username": "USERNAME"
             }
@@ -2868,6 +2854,10 @@
       },
       {
         "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
         "definition": "label_values(username)",
         "description": "",
         "includeAll": true,
@@ -2881,6 +2871,14 @@
         "refresh": 1,
         "regex": "",
         "type": "query"
+      },
+      {
+        "description": "Shared process memory bar. The capture group supplies the usage percentage. The label changes color at 70% and 90%.",
+        "hide": 2,
+        "name": "memory_bar",
+        "query": "{\"--pct\":\"min($1, 100)\",\"--fill\":\"round(up, var(--pct) * 1%, 1px)\",\"--warn\":\"color-mix(in srgb, #73BF69, #FADE2A round(down, var(--pct) / 70 * 100%, 100%))\",\"color\":\"color-mix(in srgb, var(--warn), #F2495C round(down, var(--pct) / 90 * 100%, 100%))\",\"background\":\"linear-gradient(90deg, #73BF69 min(35%, var(--fill)), var(--warn) min(80%, var(--fill)), currentColor var(--fill), gray var(--fill)) var(--bar)\",\"--bar\":\"6px center / calc(100% - 82px) 24px no-repeat border-box\",\"mask\":\"url(\\\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><rect width='100%' height='100%' rx='4' opacity='.1'/><rect height='100%' rx='4' style='width:min(100%,round(up,$1%,1px))'/></svg>\\\") var(--bar),linear-gradient(black 0 0) var(--bar) exclude,linear-gradient(black 0 0)\"}",
+        "skipUrlSync": true,
+        "type": "constant"
       }
     ]
   },
