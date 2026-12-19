@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fix missing GPU process metrics when no other code holds the root `HostProcess` objects used by `ResourceMetricCollector`.
+- Fix missing GPU process metrics when no other code holds the root `HostProcess` objects used by `ResourceMetricCollector` by [@Chorispora](https://github.com/Chorispora) in [#243](https://github.com/XuehaiPan/nvitop/pull/243).
 - Reduce spurious zero CPU utilization readings in the process-metrics screen and treeview by [@arinawang11](https://github.com/arinawang11) in [#237](https://github.com/XuehaiPan/nvitop/pull/237).
 - Fix driver detection in `install-nvidia-driver.sh` for partial installations and transitional packages (e.g., `nvidia-driver-620` → `nvidia-driver-620-open`) by [@XuehaiPan](https://github.com/XuehaiPan).
 - Show a full red `N/A` gauge in the Grafana overview when a metric has no samples in the final 60 seconds of the selected time range by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
