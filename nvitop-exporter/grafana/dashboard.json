@@ -21,7 +21,7 @@
       "type": "grafana",
       "id": "grafana",
       "name": "Grafana",
-      "version": "12.0.2"
+      "version": "12.2.0"
     },
     {
       "type": "datasource",
@@ -96,6 +96,18 @@
           "color": {
             "mode": "thresholds"
           },
+          "displayName": "${__field.labels.hostname} CPU",
+          "mappings": [
+            {
+              "options": {
+                "101": {
+                  "color": "red",
+                  "text": "N/A"
+                }
+              },
+              "type": "value"
+            }
+          ],
           "max": 100,
           "min": 0,
           "thresholds": {
@@ -147,16 +159,30 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "disableTextWrap": false,
-          "editorMode": "builder",
+          "editorMode": "code",
           "exemplar": false,
-          "expr": "host_cpu_percent_Percentage{hostname=~\"$hostname\"}",
+          "expr": "last_over_time(host_cpu_percent_Percentage{hostname=~\"$hostname\"}[60s])\nor on (hostname) (label_join(vector(NaN), 'hostname', `${hostname:join:`, '_', '_') or label_join(vector(NaN), 'hostname', `}`, '_', '_')) unless vector(0)",
           "fullMetaSearch": false,
+          "hide": true,
           "includeNullMetadata": true,
-          "instant": false,
-          "legendFormat": "{{hostname}} CPU",
-          "range": true,
+          "instant": true,
+          "range": false,
           "refId": "A",
           "useBackend": false
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "expression": "A",
+          "reducer": "last",
+          "refId": "B",
+          "settings": {
+            "mode": "replaceNN",
+            "replaceWithValue": 101
+          },
+          "type": "reduce"
         }
       ],
       "title": "CPU Utilization",
@@ -173,6 +199,18 @@
           "color": {
             "mode": "thresholds"
           },
+          "displayName": "${__field.labels.hostname} GPU ${__field.labels.index}",
+          "mappings": [
+            {
+              "options": {
+                "101": {
+                  "color": "red",
+                  "text": "N/A"
+                }
+              },
+              "type": "value"
+            }
+          ],
           "max": 100,
           "min": 0,
           "thresholds": {
@@ -224,16 +262,30 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "disableTextWrap": false,
-          "editorMode": "builder",
+          "editorMode": "code",
           "exemplar": false,
-          "expr": "gpu_utilization_Percentage{hostname=~\"$hostname\"}",
+          "expr": "last_over_time(gpu_utilization_Percentage{hostname=~\"$hostname\"}[60s])\nor on (hostname) (label_join(vector(NaN), 'hostname', `${hostname:join:`, '_', '_') or label_join(vector(NaN), 'hostname', `}`, '_', '_')) unless vector(0)",
           "fullMetaSearch": false,
+          "hide": true,
           "includeNullMetadata": true,
-          "instant": false,
-          "legendFormat": "{{hostname}} GPU {{index}}",
-          "range": true,
+          "instant": true,
+          "range": false,
           "refId": "A",
           "useBackend": false
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "expression": "A",
+          "reducer": "last",
+          "refId": "B",
+          "settings": {
+            "mode": "replaceNN",
+            "replaceWithValue": 101
+          },
+          "type": "reduce"
         }
       ],
       "title": "GPU Utilization",
@@ -250,6 +302,18 @@
           "color": {
             "mode": "thresholds"
           },
+          "displayName": "${__field.labels.hostname} GPU ${__field.labels.index}",
+          "mappings": [
+            {
+              "options": {
+                "101": {
+                  "color": "red",
+                  "text": "N/A"
+                }
+              },
+              "type": "value"
+            }
+          ],
           "max": 100,
           "min": 0,
           "thresholds": {
@@ -301,16 +365,30 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "disableTextWrap": false,
-          "editorMode": "builder",
+          "editorMode": "code",
           "exemplar": false,
-          "expr": "gpu_memory_percent_Percentage{hostname=~\"$hostname\"}",
+          "expr": "last_over_time(gpu_memory_percent_Percentage{hostname=~\"$hostname\"}[60s])\nor on (hostname) (label_join(vector(NaN), 'hostname', `${hostname:join:`, '_', '_') or label_join(vector(NaN), 'hostname', `}`, '_', '_')) unless vector(0)",
           "fullMetaSearch": false,
+          "hide": true,
           "includeNullMetadata": true,
-          "instant": false,
-          "legendFormat": "{{hostname}} GPU {{index}}",
-          "range": true,
+          "instant": true,
+          "range": false,
           "refId": "A",
           "useBackend": false
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "expression": "A",
+          "reducer": "last",
+          "refId": "B",
+          "settings": {
+            "mode": "replaceNN",
+            "replaceWithValue": 101
+          },
+          "type": "reduce"
         }
       ],
       "title": "GPU Memory",
@@ -327,6 +405,18 @@
           "color": {
             "mode": "thresholds"
           },
+          "displayName": "${__field.labels.hostname} MEM",
+          "mappings": [
+            {
+              "options": {
+                "101": {
+                  "color": "red",
+                  "text": "N/A"
+                }
+              },
+              "type": "value"
+            }
+          ],
           "max": 100,
           "min": 0,
           "thresholds": {
@@ -378,16 +468,30 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "disableTextWrap": false,
-          "editorMode": "builder",
+          "editorMode": "code",
           "exemplar": false,
-          "expr": "host_virtual_memory_percent_Percentage{hostname=~\"$hostname\"}",
+          "expr": "last_over_time(host_virtual_memory_percent_Percentage{hostname=~\"$hostname\"}[60s])\nor on (hostname) (label_join(vector(NaN), 'hostname', `${hostname:join:`, '_', '_') or label_join(vector(NaN), 'hostname', `}`, '_', '_')) unless vector(0)",
           "fullMetaSearch": false,
+          "hide": true,
           "includeNullMetadata": true,
-          "instant": false,
-          "legendFormat": "{{hostname}} MEM",
-          "range": true,
+          "instant": true,
+          "range": false,
           "refId": "A",
           "useBackend": false
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "expression": "A",
+          "reducer": "last",
+          "refId": "B",
+          "settings": {
+            "mode": "replaceNN",
+            "replaceWithValue": 101
+          },
+          "type": "reduce"
         }
       ],
       "title": "Host Virtual Memory",
@@ -2742,8 +2846,13 @@
   "templating": {
     "list": [
       {
+        "allowCustomValue": false,
         "current": {},
-        "definition": "label_values(hostname)",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "definition": "label_values(nvitop_info, hostname)",
         "description": "",
         "includeAll": true,
         "multi": true,
@@ -2751,10 +2860,10 @@
         "options": [],
         "query": {
           "qryType": 1,
-          "query": "label_values(hostname)"
+          "query": "label_values(nvitop_info, hostname)"
         },
         "refresh": 1,
-        "regex": "",
+        "regex": "/^[^`]+$/",
         "type": "query"
       },
       {
