@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Add `nvidia-ml-py` 13.620.70 to support list by [@XuehaiPan](https://github.com/XuehaiPan).
+- Add `--force` to `install-nvidia-driver.sh` to allow driver changes despite failures during GPU process inspection, termination, or kernel module removal by [@XuehaiPan](https://github.com/XuehaiPan).
 
 ### Changed
 
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Reduce spurious zero CPU utilization readings in the process-metrics screen and treeview by [@arinawang11](https://github.com/arinawang11) in [#237](https://github.com/XuehaiPan/nvitop/pull/237).
+- Fix driver detection in `install-nvidia-driver.sh` for partial installations and transitional packages (e.g., `nvidia-driver-620` → `nvidia-driver-620-open`) by [@XuehaiPan](https://github.com/XuehaiPan).
 
 ### Removed
 

@@ -133,9 +133,9 @@ bash install-nvidia-driver.sh --package=nvidia-driver-620  # request a specific 
 bash install-nvidia-driver.sh --upgrade-only               # upgrade an already installed NVIDIA driver
 ```
 
-On a fresh machine, `--latest` prefers the newest standard package without `-open`. If a driver is already installed, the installer keeps its package name by default and `--latest` selects the newest branch with matching suffixes. `--proprietary` and `--open` match package names, so a transitional package such as `nvidia-driver-620` can still install `nvidia-driver-620-open`.
+On a fresh machine, `--latest` prefers the newest standard package without `-open`. If a driver is already installed, the installer keeps its package name by default and `--latest` selects the newest branch with matching suffixes. An explicit `--package` takes precedence over `--latest`. `--proprietary` and `--open` match package names, so a transitional package such as `nvidia-driver-620` can still install `nvidia-driver-620-open`.
 
-Before unloading the driver, the installer stops active `nvidia-dcgm`, `nvidia-fabricmanager` and `nvidia-persistenced` services. If NVIDIA devices are in use, it also stops active `gdm3` and `lightdm` display managers. On exit, even after a failure or interruption, it restarts the services it stopped unless APT removed them. After installation, it also starts `nvidia-persistenced` if installed and inactive.
+Before unloading the driver, the installer stops active `nvidia-dcgm`, `nvidia-fabricmanager` and `nvidia-persistenced` services. If it detects processes using NVIDIA devices, it also stops active `gdm3` and `lightdm` display managers. On exit, even after a failure or interruption, it restarts the services it stopped unless APT removed them. After installation, it also starts `nvidia-persistenced` if installed and inactive.
 
 Run `bash install-nvidia-driver.sh --help` for details.
 

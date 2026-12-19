@@ -3,7 +3,7 @@
 #
 # Usage: bash install-nvidia-driver.sh [--package=PKG] [--upgrade-only | --latest]
 #                                      [--server] [--proprietary | --open]
-#                                      [--dry-run] [--yes] [--help]
+#                                      [--force] [--dry-run] [--yes] [--help]
 #
 # Examples:
 #
@@ -73,17 +73,17 @@ function require-commands() {
 
 export LANGUAGE="C:en"
 
-require-commands coreutils /usr/bin/uname
+require-commands coreutils /bin/uname
 
-# shellcheck disable=SC1091
-if [[ "$(/usr/bin/uname -s)" != "Linux" ]] || ! (
+# shellcheck disable=SC1091 # the target host provides `/etc/os-release` at runtime
+if [[ "$(/bin/uname -s)" != "Linux" ]] || ! (
     unset NAME
     source /etc/os-release && [[ "${NAME:-}" == "Ubuntu" ]]
 ); then
     abort "This script only supports Ubuntu Linux."
 fi
 
-if ! KERNEL_RELEASE="$(/usr/bin/uname -r)"; then
+if ! KERNEL_RELEASE="$(/bin/uname -r)"; then
     abort 'Failed to read the kernel release with `uname -r`.'
 fi
 if [[ -n "${WSL_DISTRO_NAME:-}" || "${KERNEL_RELEASE,,}" == *microsoft* ]]; then
@@ -113,20 +113,24 @@ TTY_RESET="$(tty-escape 0)"
 
 SCRIPT_NAME="${0##*/}"
 function usage() {
-    require-commands coreutils /usr/bin/cat
-    /usr/bin/cat <<EOS
+    require-commands coreutils /bin/cat
+    /bin/cat <<EOS
 Usage: bash ${SCRIPT_NAME} [--package=PKG] [--upgrade-only | --latest]
                                      [--server] [--proprietary | --open]
-                                     [--dry-run] [--yes] [--help]
+                                     [--force] [--dry-run] [--yes] [--help]
 
 Options:
   --package PKG    Select a driver package, e.g. ${TTY_BOLD}nvidia-driver-620${TTY_RESET}.
   --upgrade-only   Keep the current driver. Fails on a fresh host.
                    APT chooses the version and may select an older one.
-  --latest         Select the newest branch in the chosen family and flavor.
+  --latest         Select the newest matching branch. \`--package\` takes precedence.
+                   Allow fresh installs and driver switches. If the package resolves
+                   to the installed driver, \`--latest\` acts like \`--upgrade-only\`.
   --server         Select server packages. Use \`--package=PKG\` to switch back to standard.
   --proprietary    Select a package name without the \`-open\` suffix.
   --open           Select a package name with the \`-open\` suffix.
+  --force          Continue if GPU process inspection, termination or module removal fails.
+                   A driver/library mismatch may require reloading the modules or rebooting.
   --dry-run, -n    Simulate changes using the local APT cache.
   --yes, -y        Skip confirmation, including \`kill -9\` for remaining GPU processes.
   --help, -h       Show this help and exit.
@@ -155,7 +159,8 @@ It restarts stopped services on exit unless APT removed them.
 Without \`sudo\` access, the installer uses \`--dry-run\`. A privileged run refreshes APT and may
 add the Graphics Drivers PPA before confirmation.
 
-Switching drivers purges the outgoing driver packages. Extra removals require confirmation.
+Switching drivers purges the outgoing driver packages. Some extra removals and purges are blocked.
+Others require confirmation, so \`--yes\` aborts and \`--dry-run\` only reports them.
 If the installation is broken, purge all NVIDIA-related packages and rerun this script.
 EOS
 }
@@ -165,6 +170,7 @@ REQUESTED_PACKAGE=''
 MODE=''
 SERVER=''
 FLAVOR=''
+FORCE=''
 DRY_RUN=''
 YES=''
 while [[ "$#" -gt 0 ]]; do
@@ -200,6 +206,9 @@ while [[ "$#" -gt 0 ]]; do
                 abort 'Both option `--proprietary` and `--open` are set.'
             fi
             FLAVOR="${ARG#--}"
+            ;;
+        --force)
+            FORCE=1
             ;;
         --dry-run | -n)
             DRY_RUN=1
@@ -322,14 +331,14 @@ function ring-bell() {
 
 function getc() {
     local status
-    TERMINAL_STATE="$(/usr/bin/stty -g)"
-    /usr/bin/stty raw -echo
+    TERMINAL_STATE="$(/bin/stty -g)"
+    /bin/stty raw -echo
     if IFS='' read -r -n 1 -d '' "$@"; then
         status=0
     else
         status="$?"
     fi
-    /usr/bin/stty "${TERMINAL_STATE}"
+    /bin/stty "${TERMINAL_STATE}"
     TERMINAL_STATE=''
     return "${status}"
 }
@@ -366,7 +375,8 @@ function have-sudo-access() {
 
     if [[ -z "${HAVE_SUDO_ACCESS-}" ]]; then
         ohai 'Checking `sudo` access. Use `--dry-run` to preview without privileges.' >&2
-        exec-cmd "${sudo_cmd[*]} -v && ${sudo_cmd[*]} -l /usr/bin/mkdir &>/dev/null"
+        # Probe the command itself because `sudo -v` can require a password with `NOPASSWD`.
+        exec-cmd "${sudo_cmd[*]} /bin/mkdir -p /"
         HAVE_SUDO_ACCESS="$?"
     fi
 
@@ -432,6 +442,11 @@ function stale-driver-holds() {
             }
         }
     ' <<<"${NVIDIA_STATE}" | /usr/bin/sort | /usr/bin/paste -sd ' ' -
+}
+
+function stale-hold-error() {
+    warn 'Some old NVIDIA package holds may remain. Check `apt-mark showhold`.'
+    exit "$1"
 }
 
 # Read Debian control records from `dpkg-query --status` or `apt-cache show`. Ubuntu can transition
@@ -572,7 +587,7 @@ function installed-driver-components() {
 function apt-operations() {
     # APT omits the native architecture even when dpkg qualifies a multiarch package.
     LC_ALL=C "${APT_PREFIX[@]}" /usr/bin/apt-get --simulate "$@" |
-        /usr/bin/awk -v packages=" ${NVIDIA_PACKAGES:-} " -v arch="${NATIVE_ARCH}" '
+        /usr/bin/awk -v packages=" ${NVIDIA_PACKAGES} " -v arch="${NATIVE_ARCH}" '
             $1 == "Inst" || $1 == "Conf" || $1 == "Remv" || $1 == "Purg" {
                 if (index(packages, " " $2 ":" arch " ")) $2 = $2 ":" arch
                 print
@@ -601,13 +616,13 @@ function driver-is-older() {
 # Honor APT policy for an explicit alias. Only add other aliases when they can be upgraded.
 function alias-needs-update() {
     local package="$1"
-    if [[ "${DRIVER_TARGETS["${package}"]:-}" != "${INSTALLED_DRIVER}" ]]; then
+    if [[ "${DRIVER_TARGETS["${package}"]:-}" != "${INSTALLED_DRIVER}" ||
+        "${INSTALLED_VERSIONS["${package}"]}" == "${DRIVER_VERSIONS["${package}"]}" ]]; then
         return 1
     elif [[ "${package}" == "${EXPLICIT_PACKAGE}" ]]; then
-        [[ "${INSTALLED_VERSIONS["${package}"]}" != "${DRIVER_VERSIONS["${package}"]}" ]]
-    else
-        compare-versions "${INSTALLED_VERSIONS["${package}"]}" lt "${DRIVER_VERSIONS["${package}"]}"
+        return 0
     fi
+    compare-versions "${INSTALLED_VERSIONS["${package}"]}" lt "${DRIVER_VERSIONS["${package}"]}"
 }
 
 function list-drivers() {
@@ -675,7 +690,7 @@ function check-nvidia-state() {
 }
 
 # A conflict alone does not make a package part of the installed driver.
-function is-driver-replacement() {
+function is-managed-removal() {
     local package="$1"
     # Only an unrequested alias can be retired while updating the same driver.
     if [[ "${package%%:*}" =~ ${DRIVER_PACKAGE_PATTERN} ]]; then
@@ -708,12 +723,11 @@ function check-planned-drivers() {
         done
     fi
     while read -r operation package details; do
-        name="${package%%:*}"
-        # Driver removals are checked against the selected chain by `is-driver-replacement`.
-        if [[ ("${operation}" == Remv || "${operation}" == Purg) &&
-            (-z "${ALIAS_ONLY}" || "${name}" =~ ${DRIVER_PACKAGE_PATTERN}) ]]; then
+        # Optional and mandatory plans have separate removal checks.
+        if [[ "${operation}" == Remv || "${operation}" == Purg ]]; then
             continue
         fi
+        name="${package%%:*}"
         if [[ -n "${ALIAS_ONLY}" ]]; then
             if [[ "${name}" == "${REQUESTED_DRIVER}" ]] ||
                 ! contains-word "${requirements}" "${name}"; then
@@ -830,14 +844,56 @@ function nvidia-pids() {
         status="$?"
     fi
     if [[ "${status}" -gt 1 ||
-        (-n "${pids}" && ! "${pids}" =~ ^[1-9][0-9]*([[:space:]]+[1-9][0-9]*)*$) ]]; then
-        abort "Failed to inspect NVIDIA devices with \`lsof\` (exit ${status}). ${pids}"
+        (-n "${pids}" && ! "${pids}" =~ ^[1-9][0-9]*($'\n'[1-9][0-9]*)*$) ]]; then
+        echo "Failed to inspect NVIDIA devices with \`lsof\` (exit ${status}). ${pids}" >&2
+        return 1
+    fi
+    # Compare PID sets across the confirmation prompt regardless of `lsof` output order.
+    if [[ -n "${pids}" ]] && ! pids="$(/usr/bin/sort -nu <<<"${pids}")"; then
+        echo 'Failed to sort NVIDIA process IDs.' >&2
+        return 1
     fi
     echo "${pids//$'\n'/ }"
 }
 
+# `ps` can succeed with only some of the requested PIDs, in a different order from `lsof`.
+function nvidia-processes() {
+    /bin/ps --format=pid,user,comm --pid="$1" |
+        /usr/bin/awk -v pids="$1" '
+            { listed[$1] = 1; print }
+            END {
+                split(pids, requested)
+                for (i in requested) if (!(requested[i] in listed)) exit 1
+            }'
+}
+
+# Retry advice applies only when the installer stops.
+function gpu-process-error() {
+    if [[ -z "${FORCE}" ]]; then
+        abort "$@"
+    fi
+    warn "$1 Continuing with \`--force\`."
+}
+
 function nvidia-modules() {
-    /usr/bin/sudo /usr/bin/lsmod | /usr/bin/awk '/^nvidia/ { print $1 }' | /usr/bin/paste -sd ' ' -
+    # Only unload GPU driver modules. Leave platform drivers like `nvidia_wmi_ec_backlight` alone.
+    /usr/bin/awk '$1 ~ /^nvidia(_(drm|modeset|peermem|uvm))?$/ { print $1 }' |
+        /usr/bin/paste -sd ' ' -
+}
+
+function show-nvidia-module-tree() {
+    ohai 'NVIDIA kernel module tree (reference counts in brackets)'
+    /usr/bin/awk '
+        function show(mod, indent, i, n, users) {
+            printf "%s%s [%s]\n", indent, mod, (mod in refs ? refs[mod] : "?")
+            if (mod in path) return
+            path[mod] = 1
+            n = split(held_by[mod], users, ",")
+            for (i = 1; i <= n; ++i) show(users[i], indent "    ")
+            delete path[mod]
+        }
+        { refs[$1] = $3; held_by[$1] = $4 }
+        END { if ("nvidia" in refs) show("nvidia", "") }'
 }
 
 function service-activity() {
@@ -949,23 +1005,26 @@ fi
 
 ### Prepare APT ####################################################################################
 
-if [[ -z "${DRY_RUN}" ]] && ! have-sudo-access; then
-    warn 'No `sudo` access. Falling back to `--dry-run`. No changes will be made.'
-    DRY_RUN=1
+if [[ -z "${DRY_RUN}" ]]; then
+    require-commands coreutils /bin/mkdir
+    if ! have-sudo-access; then
+        warn 'No `sudo` access. Falling back to `--dry-run`. No changes will be made.'
+        DRY_RUN=1
+    fi
 fi
 
 # Read candidates and simulate with the same APT configuration used for installation.
 APT_PREFIX=()
 if [[ -z "${DRY_RUN}" ]]; then
     require-commands sudo /usr/bin/sudo
-    require-commands coreutils /usr/bin/mkdir /usr/bin/sleep /usr/bin/stty
+    require-commands coreutils /bin/sleep /bin/stty
     require-commands init-system-helpers /usr/sbin/service
     if [[ -d "/run/systemd/system" ]]; then
-        require-commands systemd /usr/bin/systemctl
+        require-commands systemd /bin/systemctl
     fi
     require-commands lsof /usr/bin/lsof
-    require-commands procps /usr/bin/ps /usr/bin/kill
-    require-commands kmod /usr/bin/lsmod /usr/sbin/modprobe
+    require-commands procps /bin/ps /bin/kill
+    require-commands kmod /bin/lsmod /sbin/modprobe
 
     APT_PREFIX=(/usr/bin/sudo)
     exec-cmd '/usr/bin/sudo /usr/bin/apt-get update'
@@ -1080,10 +1139,6 @@ fi
 
 OLD_BRANCH="$(driver-major "${INSTALLED_DRIVER}")"
 REQUESTED_BRANCH="$(driver-major "${REQUESTED_DRIVER}")"
-DRIVER_ACTION='Upgrade'
-if [[ -n "${INSTALLED_DRIVER}" ]] && driver-is-older; then
-    DRIVER_ACTION='Downgrade'
-fi
 
 list-drivers
 
@@ -1176,27 +1231,29 @@ if [[ -n "${INSTALLED_DRIVER}" && -z "${ALIAS_ONLY}" &&
             MANAGED_PACKAGES+=("${PACKAGE}")
         fi
     done <<<"${COMPONENTS}"
-fi
 
-# Only offer same-branch upgrades for companions we are keeping.
-if [[ -z "${ALIAS_ONLY}" && "${OLD_BRANCH}" == "${REQUESTED_BRANCH}" ]]; then
-    if ! UPGRADABLE_PACKAGES="$(
-        "${APT_PREFIX[@]}" /usr/bin/apt-cache policy '?and(?upgradable,?name(nvidia))' |
-            /usr/bin/awk '/^[^[:space:]]+:$/ { sub(/:$/, ""); print }' | /usr/bin/paste -sd ' ' -
-    )"; then
-        abort 'Failed to query upgradable packages with `apt-cache policy`.'
+    # Only offer same-branch upgrades for companions we are keeping.
+    if [[ "${OLD_BRANCH}" == "${REQUESTED_BRANCH}" ]]; then
+        if ! UPGRADABLE_PACKAGES="$(
+            "${APT_PREFIX[@]}" /usr/bin/apt-cache policy '?and(?upgradable,?name(nvidia))' |
+                /usr/bin/awk '/^[^[:space:]]+:$/ { sub(/:$/, ""); print }' |
+                /usr/bin/paste -sd ' ' -
+        )"; then
+            abort 'Failed to query upgradable packages with `apt-cache policy`.'
+        fi
+        for PACKAGE in "${CONFIGURED_PACKAGES[@]}"; do
+            # On a switch, let the new driver pull in any dependencies it still needs.
+            if [[ "${INSTALLED_DRIVER}" != "${REQUESTED_DRIVER}" ]] &&
+                contains-word "${MANAGED_PACKAGES[*]}" "${PACKAGE}"; then
+                continue
+            fi
+            if [[ "${PACKAGE}" =~ ${BRANCH_PATTERN} &&
+                ! "${PACKAGE%%:*}" =~ ${DRIVER_PACKAGE_PATTERN} ]] &&
+                contains-word "${UPGRADABLE_PACKAGES}" "${PACKAGE%:"${NATIVE_ARCH}"}"; then
+                OPTIONAL_PACKAGES+=("${PACKAGE}")
+            fi
+        done
     fi
-    for PACKAGE in "${CONFIGURED_PACKAGES[@]}"; do
-        # On a switch, let the new driver pull in any dependencies it still needs.
-        if [[ "${INSTALLED_DRIVER}" != "${REQUESTED_DRIVER}" ]] &&
-            contains-word "${MANAGED_PACKAGES[*]}" "${PACKAGE}"; then
-            continue
-        fi
-        if [[ "${PACKAGE}" =~ ${BRANCH_PATTERN} && ! "${PACKAGE%%:*}" =~ ${DRIVER_PACKAGE_PATTERN} ]] &&
-            contains-word "${UPGRADABLE_PACKAGES}" "${PACKAGE%:"${NATIVE_ARCH}"}"; then
-            OPTIONAL_PACKAGES+=("${PACKAGE}")
-        fi
-    done
 fi
 
 check-nvidia-state
@@ -1224,12 +1281,11 @@ SERVICES_TO_START=()
 TERMINAL_STATE=''
 APT_SUCCEEDED=''
 RESTORE_APT_HOLDS=''
-CONFIRMED_APT_HOLDS=''
 
 # APT may add or remove a service. A stopped service still exists.
 function service-load-state() {
     if [[ -d "/run/systemd/system" ]]; then
-        /usr/bin/systemctl show -p LoadState --value "$1.service"
+        /bin/systemctl show -p LoadState --value "$1.service"
     elif [[ -x "/etc/init.d/$1" ]]; then
         echo "loaded"
     else
@@ -1245,7 +1301,7 @@ function restore-system-state() {
 
     # A signal can interrupt `getc` while the terminal is in raw mode.
     if [[ -n "${TERMINAL_STATE}" && "${exit_status}" -ne 0 ]]; then
-        if ! /usr/bin/stty "${TERMINAL_STATE}"; then
+        if ! /bin/stty "${TERMINAL_STATE}"; then
             warn 'Could not restore the terminal. Run `stty sane`.'
         fi
     fi
@@ -1280,7 +1336,7 @@ function restore-system-state() {
         if ! NVIDIA_STATE="$(apt-nvidia-state)" ||
             ! holds="$(apt-list-nvidia-packages -v names="${RESTORE_APT_HOLDS}")"; then
             warn 'Could not verify all NVIDIA package holds. Check `apt-mark showhold`.'
-            holds="${CONFIRMED_APT_HOLDS}"
+            holds="${APT_SUCCEEDED:+${SURVIVING_APT_HOLDS[*]}}"
         fi
         if [[ -n "${holds}" ]] && ! exec-cmd "/usr/bin/sudo /usr/bin/apt-mark hold ${holds}"; then
             warn 'Could not restore NVIDIA package holds. Check `apt-mark showhold`.'
@@ -1320,7 +1376,7 @@ if [[ "${#APT_PACKAGES[@]}" -eq 0 ]]; then
         exec-cmd "/usr/bin/sudo /usr/bin/apt-mark hold ${MISSING_HOLDS}"
     fi
     if [[ -n "${OLD_HOLDS}" ]]; then
-        exec-cmd "/usr/bin/sudo /usr/bin/apt-mark unhold ${OLD_HOLDS}"
+        exec-cmd "/usr/bin/sudo /usr/bin/apt-mark unhold ${OLD_HOLDS}" || stale-hold-error "$?"
     fi
     exit
 fi
@@ -1344,7 +1400,7 @@ while read -r OPERATION PACKAGE _; do
         if contains-word "${APT_PACKAGES[*]}" "${PACKAGE}-"; then
             continue
         fi
-        if is-driver-replacement "${PACKAGE}"; then
+        if is-managed-removal "${PACKAGE}"; then
             if [[ "${OPERATION}" == Purg ]]; then
                 ohai "APT will purge \`${PACKAGE}\` and its configuration files."
             else
@@ -1384,6 +1440,14 @@ if [[ -n "${ALIAS_ONLY}" ]]; then
 elif [[ -z "${INSTALLED_DRIVER}" ]]; then
     ohai "Install the NVIDIA driver ${REQUESTED_DRIVER} [${REQUESTED_DRIVER_VERSION}]."
 else
+    if [[ "${OLD_BRANCH}" == "${REQUESTED_BRANCH}" &&
+        "${INSTALLED_DRIVER_VERSION}" == "${REQUESTED_DRIVER_VERSION}" ]]; then
+        DRIVER_ACTION='Switch'
+    elif driver-is-older; then
+        DRIVER_ACTION='Downgrade'
+    else
+        DRIVER_ACTION='Upgrade'
+    fi
     ohai "${DRIVER_ACTION} the NVIDIA driver from" \
         "${INSTALLED_DRIVER} [${INSTALLED_DRIVER_VERSION}]" \
         "to ${REQUESTED_DRIVER} [${REQUESTED_DRIVER_VERSION}]."
@@ -1409,8 +1473,11 @@ fi
 
 if [[ -z "${ALIAS_ONLY}" ]]; then
     SERVICE_CANDIDATES=(nvidia-dcgm nvidia-fabricmanager nvidia-persistenced)
-    NVIDIA_PIDS="$(nvidia-pids)"
-    if [[ -n "${NVIDIA_PIDS}" ]]; then
+    SKIP_KILL=''
+    if ! NVIDIA_PIDS="$(nvidia-pids)"; then
+        gpu-process-error 'Leaving display managers running and skipping `kill -9` for this run.'
+        SKIP_KILL=1
+    elif [[ -n "${NVIDIA_PIDS}" ]]; then
         SERVICE_CANDIDATES=(gdm3 lightdm "${SERVICE_CANDIDATES[@]}")
     fi
     SERVICES_TO_STOP=()
@@ -1444,20 +1511,27 @@ if [[ -z "${ALIAS_ONLY}" ]]; then
     done
 
     # Disable persistence mode
-    NVIDIA_MODULES="$(nvidia-modules)"
+    NVIDIA_MODULES="$(/usr/bin/sudo /bin/lsmod | nvidia-modules)"
     if [[ -n "${NVIDIA_MODULES}" && -x /usr/bin/nvidia-smi ]]; then
         exec-cmd "/usr/bin/sudo /usr/bin/nvidia-smi -pm 0 || true"
     fi
 
-    /usr/bin/sleep 1 # ensure the processes are stopped
+    /bin/sleep 1 # ensure the processes are stopped
 
-    # Processes may exit while we collect the list. Avoid displaying an empty table.
-    NVIDIA_PIDS="$(nvidia-pids)"
-    if [[ -n "${NVIDIA_PIDS}" ]] &&
-        ! NVIDIA_PROCESSES="$(/usr/bin/ps --format=pid,user,comm --pid="${NVIDIA_PIDS}")"; then
-        NVIDIA_PIDS="$(nvidia-pids)"
-        if [[ -n "${NVIDIA_PIDS}" ]]; then
-            abort "Could not list processes using NVIDIA devices (PIDs: ${NVIDIA_PIDS}). Retry."
+    # A failed initial inspection left the display managers running. Never signal their users.
+    if [[ -z "${SKIP_KILL}" ]] && ! NVIDIA_PIDS="$(nvidia-pids)"; then
+        gpu-process-error 'Cannot identify GPU processes. Skipping `kill -9`.'
+    fi
+    # Processes may exit while we collect the list. Never signal a replacement list.
+    if [[ -n "${NVIDIA_PIDS}" ]] && ! NVIDIA_PROCESSES="$(nvidia-processes "${NVIDIA_PIDS}")"; then
+        if [[ -n "${FORCE}" ]]; then
+            warn 'Could not list all GPU processes. Skipping `kill -9` with `--force`.'
+            NVIDIA_PIDS=''
+        else
+            NVIDIA_PIDS="$(nvidia-pids)"
+            if [[ -n "${NVIDIA_PIDS}" ]]; then
+                abort "Could not list processes using NVIDIA devices (PIDs: ${NVIDIA_PIDS}). Retry."
+            fi
         fi
     fi
     if [[ -n "${NVIDIA_PIDS}" ]]; then
@@ -1469,9 +1543,15 @@ if [[ -z "${ALIAS_ONLY}" ]]; then
             wait-for-user 'kill (`kill -9`) and continue'
             check-confirmed-plan
             # Do not signal a stale list after an interactive delay.
-            CURRENT_PIDS="$(nvidia-pids)"
-            if [[ -n "${CURRENT_PIDS}" && "${CURRENT_PIDS}" != "${NVIDIA_PIDS}" ]]; then
-                abort 'The processes using NVIDIA devices changed. Review them and retry.'
+            if ! CURRENT_PIDS="$(nvidia-pids)"; then
+                gpu-process-error 'Cannot verify the GPU processes. Skipping `kill -9`.'
+            elif [[ -z "${CURRENT_PIDS}" ]]; then
+                warn 'No processes are using NVIDIA devices. Skipping `kill -9`.'
+            elif [[ "${CURRENT_PIDS}" != "${NVIDIA_PIDS}" ]]; then
+                gpu-process-error \
+                    'The processes using NVIDIA devices changed. Skipping `kill -9`.' \
+                    'Review them and retry.'
+                CURRENT_PIDS=''
             fi
             NVIDIA_PIDS="${CURRENT_PIDS}"
         else
@@ -1481,19 +1561,31 @@ if [[ -z "${ALIAS_ONLY}" ]]; then
 
     if [[ -n "${NVIDIA_PIDS}" ]]; then
         # Processes may exit between discovery and `kill`. Recheck device users afterward.
-        exec-cmd "/usr/bin/sudo /usr/bin/kill -9 ${NVIDIA_PIDS}" || true
-        /usr/bin/sleep 3 # ensure the processes are stopped
+        if ! exec-cmd "/usr/bin/sudo /bin/kill -9 ${NVIDIA_PIDS}" && [[ -n "${FORCE}" ]]; then
+            warn '`kill -9` failed. Rechecking GPU users before continuing with `--force`.'
+        fi
+        /bin/sleep 3 # ensure the processes are stopped
 
-        NVIDIA_PIDS="$(nvidia-pids)"
-        if [[ -n "${NVIDIA_PIDS}" ]]; then
-            abort "NVIDIA devices still in use (PIDs: ${NVIDIA_PIDS}). Stop them and retry."
+        if ! NVIDIA_PIDS="$(nvidia-pids)"; then
+            gpu-process-error 'Cannot verify that the NVIDIA devices are free.'
+        elif [[ -n "${NVIDIA_PIDS}" ]]; then
+            gpu-process-error "NVIDIA devices still in use (PIDs: ${NVIDIA_PIDS})." \
+                'Stop them and retry.'
         fi
     fi
 
-    # Offload the NVIDIA kernel modules
-    NVIDIA_MODULES="$(nvidia-modules)"
+    # Show all holders from the same snapshot, but unload only the GPU driver modules.
+    LOADED_MODULES="$(/usr/bin/sudo /bin/lsmod)"
+    NVIDIA_MODULES="$(nvidia-modules <<<"${LOADED_MODULES}")"
     if [[ -n "${NVIDIA_MODULES}" ]]; then
-        exec-cmd "/usr/bin/sudo /usr/sbin/modprobe -r -f ${NVIDIA_MODULES}"
+        show-nvidia-module-tree <<<"${LOADED_MODULES}"
+        exec-cmd "/usr/bin/sudo /sbin/modprobe -r -f ${NVIDIA_MODULES}" || {
+            STATUS="$?"
+            if [[ -z "${FORCE}" ]]; then
+                exit "${STATUS}"
+            fi
+            warn 'Modules failed to unload. Using `--force` risks a driver/library mismatch.'
+        }
     fi
 fi
 
@@ -1509,7 +1601,6 @@ fi
 check-apt-plan "${FINAL_PLAN}"
 exec-cmd "/usr/bin/sudo /usr/bin/apt-get ${APT_OPTIONS[*]} ${APT_PACKAGES[*]}"
 APT_SUCCEEDED=1
-CONFIRMED_APT_HOLDS="${SURVIVING_APT_HOLDS[*]}"
 
 # Schedule persistence even if a later hold or driver check fails.
 if ! contains-word "${SERVICES_TO_START[*]}" nvidia-persistenced; then
@@ -1523,18 +1614,14 @@ if [[ -z "${CONFIGURED_DRIVER}" ]]; then
     abort "APT did not configure \`${REQUESTED_DRIVER}\` [${REQUESTED_DRIVER_VERSION}]." \
         'Check `dpkg --audit` and repair the packages before retrying.'
 fi
-NVIDIA_PACKAGES="$(apt-list-nvidia-packages "${HOLD_FILTER[@]}")"
-exec-cmd "/usr/bin/sudo /usr/bin/apt-mark hold ${NVIDIA_PACKAGES}"
+PACKAGES_TO_HOLD="$(apt-list-nvidia-packages "${HOLD_FILTER[@]}")"
+exec-cmd "/usr/bin/sudo /usr/bin/apt-mark hold ${PACKAGES_TO_HOLD}"
 # The new branch holds are final. A cleanup failure must not restore obsolete holds.
 RESTORE_APT_HOLDS=''
 
 OLD_HOLDS="$(stale-driver-holds)"
 if [[ -n "${OLD_HOLDS}" ]]; then
-    exec-cmd "/usr/bin/sudo /usr/bin/apt-mark unhold ${OLD_HOLDS}" || {
-        STATUS="$?"
-        warn 'Some old NVIDIA package holds may remain. Check `apt-mark showhold`.'
-        exit "${STATUS}"
-    }
+    exec-cmd "/usr/bin/sudo /usr/bin/apt-mark unhold ${OLD_HOLDS}" || stale-hold-error "$?"
 fi
 
 ### Verify the driver #############################################################################
@@ -1542,4 +1629,10 @@ fi
 # The driver installation provides `nvidia-smi` on a fresh host.
 DRIVER_VARIANT="${REQUESTED_DRIVER%-open}"
 require-commands "nvidia-utils-${DRIVER_VARIANT#nvidia-driver-}" /usr/bin/nvidia-smi
-exec-cmd '/usr/bin/nvidia-smi'
+exec-cmd '/usr/bin/nvidia-smi' || {
+    STATUS="$?"
+    if [[ -n "${FORCE}" ]]; then
+        warn 'APT succeeded but `nvidia-smi` failed. Reload the NVIDIA modules or reboot.'
+    fi
+    exit "${STATUS}"
+}
