@@ -425,7 +425,7 @@ class ProcessMetricsScreen(BaseSelectableScreen):  # pylint: disable=too-many-in
 
         with self.snapshot_lock:
             process = self.process.snapshot
-            columns = OrderedDict(
+            columns: OrderedDict[str, str | WideString] = OrderedDict(
                 [
                     (' GPU', self.process.device.display_index.rjust(4)),
                     ('PID  ', f'{str(process.pid).rjust(3)} {process.type}'),
