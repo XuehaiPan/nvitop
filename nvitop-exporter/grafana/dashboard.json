@@ -2873,10 +2873,10 @@
         "type": "query"
       },
       {
-        "description": "Shared process memory bar. The capture group supplies the usage percentage. The label changes color at 70% and 90%.",
+        "description": "Shared process memory bar. The capture group supplies the usage percentage. The label changes color at 70% and 90%. To prevent seams at fractional zoom, the cutout extends 2px around the bar and the gradient extends 1px past nonzero fills.",
         "hide": 2,
         "name": "memory_bar",
-        "query": "{\"--pct\":\"min($1, 100)\",\"--fill\":\"round(up, var(--pct) * 1%, 1px)\",\"--warn\":\"color-mix(in srgb, #73BF69, #FADE2A round(down, var(--pct) / 70 * 100%, 100%))\",\"color\":\"color-mix(in srgb, var(--warn), #F2495C round(down, var(--pct) / 90 * 100%, 100%))\",\"background\":\"linear-gradient(90deg, #73BF69 min(35%, var(--fill)), var(--warn) min(80%, var(--fill)), currentColor var(--fill), gray var(--fill)) var(--bar)\",\"--bar\":\"6px center / calc(100% - 82px) 24px no-repeat border-box\",\"mask\":\"url(\\\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><rect width='100%' height='100%' rx='4' opacity='.1'/><rect height='100%' rx='4' style='width:min(100%,round(up,$1%,1px))'/></svg>\\\") var(--bar),linear-gradient(black 0 0) var(--bar) exclude,linear-gradient(black 0 0)\"}",
+        "query": "{\"--pct\":\"min($1, 100)\",\"--fill\":\"round(up, var(--pct) * 1%, 1px)\",\"--warn\":\"color-mix(in srgb, #73BF69, #FADE2A round(down, var(--pct) / 70 * 100%, 100%))\",\"color\":\"color-mix(in srgb, var(--warn), #F2495C round(down, var(--pct) / 90 * 100%, 100%))\",\"background\":\"linear-gradient(90deg, #73BF69 min(35%, var(--fill)), var(--warn) min(80%, var(--fill)), currentColor var(--fill) min(2 * var(--fill), var(--fill) + 1px), gray 0) var(--bar)\",\"--bar\":\"6px center / calc(100% - 82px) 24px no-repeat border-box\",\"--cutout\":\"4px center / calc(100% - 78px) 28px no-repeat border-box\",\"mask\":\"url(\\\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><rect width='100%' height='100%' rx='4' opacity='.1'/><rect height='100%' rx='4' style='width:min(100%,round(up,$1%,1px))'/></svg>\\\") var(--bar),linear-gradient(black 0 0) var(--cutout) exclude,linear-gradient(black 0 0)\"}",
         "skipUrlSync": true,
         "type": "constant"
       }
