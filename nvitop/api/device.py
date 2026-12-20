@@ -1485,6 +1485,8 @@ class Device:  # pylint: disable=too-many-instance-attributes,too-many-public-me
             )
         return NA
 
+    gpu_temperature = temperature  # in Celsius
+
     def memory_temperature(self) -> int | NaType:  # in Celsius
         """GPU memory temperature in degrees C.
 

@@ -627,6 +627,10 @@ def nvmlQueryFieldValues(
         if field_value.nvmlReturn != NVML_SUCCESS:
             value = NA
             timestamp = _time.time_ns() // 1000
+        elif field_value.fieldId == NVML_FI_DEV_MEMORY_TEMP:
+            # Like DCGM, read `uiVal` even when R545 reports a double (NVIDIA bug 4300930).
+            temperature = field_value.value.uiVal
+            value = temperature if temperature <= 200 else NA
         elif field_value.valueType == NVML_VALUE_TYPE_DOUBLE:
             value = field_value.value.dVal
         elif field_value.valueType == NVML_VALUE_TYPE_UNSIGNED_INT:
