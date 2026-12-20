@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `Device.memory_temperature()` and include GPU memory temperature in device snapshots by [@dansolombrino](https://github.com/dansolombrino) in [#209](https://github.com/XuehaiPan/nvitop/pull/209).
 - Add `nvidia-ml-py` 13.620.70 to support list by [@XuehaiPan](https://github.com/XuehaiPan).
 - Add `--force` to `install-nvidia-driver.sh` to allow driver changes despite failures during GPU process inspection, termination, or kernel module removal by [@XuehaiPan](https://github.com/XuehaiPan).
 

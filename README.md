@@ -1130,6 +1130,7 @@ Out[16]: PhysicalDeviceSnapshot(
     memory_free_human='9977MiB',
     memory_info=MemoryInfo(total=11554717696, free=10462232576, used=1092485120)  # in bytes
     memory_percent=9.5,                 # in percentage (NOTE: this is the percentage of used GPU memory)
+    memory_temperature='N/A',           # in Celsius
     memory_total=11554717696,           # in bytes
     memory_total_human='11019MiB',
     memory_usage='1041MiB / 11019MiB',
