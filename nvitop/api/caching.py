@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import builtins
 import functools
+import math
 import time
 from dataclasses import dataclass
 from threading import RLock
@@ -47,7 +48,7 @@ class _CacheInfo(NamedTuple):
 
     hits: int
     misses: int
-    maxsize: int
+    maxsize: int | None
     currsize: int
 
 
@@ -152,13 +153,10 @@ def ttl_cache(
     elif maxsize is not None:
         raise TypeError('Expected first argument to be an integer, a callable, or None')
 
-    if ttl < 0.0:
+    if ttl < 0.0 or math.isnan(ttl):
         raise ValueError('TTL must be a non-negative number')
     if not callable(timer):
         raise TypeError('Timer must be a callable')
-
-    if maxsize == 0 or maxsize is None:
-        return functools.lru_cache(maxsize=maxsize, typed=typed)  # type: ignore[return-value]
 
     # pylint: disable-next=too-many-statements,too-many-locals
     def wrapper(func: Callable[_P, _T], /) -> Callable[_P, _T]:
@@ -191,47 +189,67 @@ def ttl_cache(
                 append(link)
             return link
 
-        def expire() -> None:
+        def expire(now: float | None = None) -> None:
             nonlocal full
 
             with lock:
-                now = timer()
                 front = root.next
-                while front is not root and front.expires < now:
-                    del cache[front.key]
-                    front = unlink(front)
-                full = cache_len() >= maxsize
+                if front is not root:
+                    if now is None:
+                        now = timer()
+                    while front is not root and front.expires <= now:
+                        old_front = front
+                        front = unlink(old_front)
+                        del cache[old_front.key]
+                full = maxsize is not None and cache_len() >= maxsize
 
-        @functools.wraps(func)
-        def wrapped(*args: _P.args, **kwargs: _P.kwargs) -> _T:
-            # Size limited time aware caching
-            nonlocal root, hits, misses, full
+        if maxsize == 0:
 
-            key = _make_key(args, kwargs, typed)
-            with lock:
-                link = cache_get(key)
-                if link is not None:
-                    if timer() < link.expires:
-                        hits += 1
-                        return link.value
-                    expire()
+            @functools.wraps(func)
+            def wrapped(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+                # No caching -- just a statistics update
+                nonlocal misses
 
-            misses += 1
-            result = func(*args, **kwargs)
-            expires = timer() + ttl
-            with lock:
-                if key in cache:
-                    # Getting here means that this same key was added to the cache while the lock
-                    # was released or the key was expired. Move the link to the front of the
-                    # circular queue.
-                    link = move_to_end(cache[key])
-                    # We need only update the expiration time.
-                    link.value = result
-                    link.expires = expires
-                else:
-                    if full:
-                        expire()
-                    if full:
+                with lock:
+                    misses += 1
+                return func(*args, **kwargs)
+
+        else:
+
+            @functools.wraps(func)
+            def wrapped(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+                # Time aware caching (optionally size limited)
+                nonlocal root, hits, misses, full
+
+                key = _make_key(args, kwargs, typed)
+                with lock:
+                    link = cache_get(key)
+                    if link is not None:
+                        now = timer()
+                        if now < link.expires:
+                            hits += 1
+                            return link.value
+                        unlink(link)
+                        del cache[key]
+                        expire(now)
+                    misses += 1
+
+                result = func(*args, **kwargs)
+                with lock:
+                    now = timer()
+                    expires = now + ttl
+                    expire(now)
+                    if expires <= now:
+                        if key in cache:
+                            unlink(cache.pop(key))
+                            full = maxsize is not None and cache_len() >= maxsize
+                    elif key in cache:
+                        # Getting here means that this same key was added to the cache while the
+                        # lock was released. Move the link to the back of the circular queue.
+                        link = move_to_end(cache[key])
+                        link.value = result
+                        link.expires = expires
+                    elif full:
                         # Use the old root to store the new key and result.
                         root.key = key
                         root.value = result
@@ -243,17 +261,19 @@ def ttl_cache(
                         # still adjusting the links.
                         front = root.next
                         old_key = front.key
+                        old_value = front.value
                         front.key = front.value = front.expires = None  # type: ignore[assignment]
                         # Now update the cache dictionary.
                         del cache[old_key]
                         # Save the potentially reentrant cache[key] assignment for last, after the
                         # root and links have been put in a consistent state.
                         cache[key], root = root, front
+                        del old_value
                     else:
-                        # Put result in a new link at the front of the queue.
+                        # Put result in a new link at the back of the queue.
                         cache[key] = append(_TTLCacheLink(None, None, key, result, expires))  # type: ignore[arg-type]
-                    full = cache_len() >= maxsize
-            return result
+                        full = maxsize is not None and cache_len() >= maxsize
+                return result
 
         def cache_info() -> _CacheInfo:
             """Report cache statistics."""
