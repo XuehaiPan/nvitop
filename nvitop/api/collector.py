@@ -26,7 +26,7 @@ import threading
 import time
 from collections import OrderedDict, defaultdict
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, TypeVar
-from weakref import WeakSet
+from weakref import WeakSet, finalize, ref
 
 from nvitop.api import host
 from nvitop.api.device import CudaDevice, Device
@@ -36,6 +36,7 @@ from nvitop.api.utils import GiB, MiB, Snapshot
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable
+    from weakref import ReferenceType
 
 
 __all__ = ['ResourceMetricCollector', 'collect_in_background', 'take_snapshots']
@@ -444,12 +445,15 @@ class ResourceMetricCollector:  # pylint: disable=too-many-instance-attributes
         self._metric_buffer: _MetricBuffer | None = None
         self._tags: set[str] = set()
 
+        self._daemon_running: threading.Event = threading.Event()
+        self._daemon_state: _DaemonState = _DaemonState()
         self._daemon: threading.Thread = threading.Thread(
             name='metrics-collector-daemon',
-            target=self._target,
+            target=self._run_daemon,
+            args=(ref(self), self._daemon_state),
             daemon=True,
         )
-        self._daemon_running: threading.Event = threading.Event()
+        finalize(self, self._shutdown_daemon, self._daemon_state, self._daemon_running)
 
     def activate(self, tag: str) -> ResourceMetricCollector:
         """Start a new metric collection with the given tag.
@@ -469,18 +473,22 @@ class ResourceMetricCollector:  # pylint: disable=too-many-instance-attributes
             >>> collector.activate(tag='test')   # key prefix -> 'test'
         """
         with self._lock:
-            if self._metric_buffer is None or tag not in self._tags:
+            was_inactive = self._metric_buffer is None
+            if was_inactive or tag not in self._tags:
                 self._tags.add(tag)
                 self._metric_buffer = _MetricBuffer(tag, self, prev=self._metric_buffer)
                 self._last_timestamp = timer() - 2.0 * self.interval
             else:
                 raise RuntimeError(f'Resource metric collector is already started with tag "{tag}"')
 
-        self._daemon_running.set()
-        try:
-            self._daemon.start()
-        except RuntimeError:
-            pass
+            self._daemon_running.set()
+            if was_inactive:
+                self._daemon_state.update(running=True)
+                if not self._daemon.is_alive():
+                    try:
+                        self._daemon.start()
+                    except RuntimeError:
+                        pass
 
         return self
 
@@ -519,6 +527,7 @@ class ResourceMetricCollector:  # pylint: disable=too-many-instance-attributes
 
             if self._metric_buffer is None:
                 self._daemon_running.clear()
+                self._daemon_state.update(running=False)
 
         return self
 
@@ -603,7 +612,7 @@ class ResourceMetricCollector:  # pylint: disable=too-many-instance-attributes
             if self._metric_buffer is None:
                 raise RuntimeError('Resource metric collector has not been started yet.')
 
-            if timer() - self._last_timestamp > self.interval / 2.0:
+            if not self._metric_buffer or timer() - self._last_timestamp > self.interval / 2.0:
                 self.take_snapshots()
             return self._metric_buffer.collect()
 
@@ -674,9 +683,15 @@ class ResourceMetricCollector:  # pylint: disable=too-many-instance-attributes
             start=start,
         )
 
+    @staticmethod
+    def _shutdown_daemon(state: _DaemonState, daemon_running: threading.Event) -> None:
+        daemon_running.clear()
+        state.update(running=False, stopped=True)
+
     def __del__(self) -> None:
         """Clean up the daemon thread on destruction."""
-        self._daemon_running.clear()
+        if hasattr(self, '_daemon_state') and hasattr(self, '_daemon_running'):
+            self._shutdown_daemon(self._daemon_state, self._daemon_running)
 
     # pylint: disable-next=too-many-branches,too-many-locals,too-many-statements
     def take_snapshots(self) -> SnapshotResult:
@@ -770,13 +785,69 @@ class ResourceMetricCollector:  # pylint: disable=too-many-instance-attributes
 
         return SnapshotResult(device_snapshots, gpu_process_snapshots)
 
+    @staticmethod
+    def _run_daemon(
+        weak_self: ReferenceType[ResourceMetricCollector],
+        state: _DaemonState,
+    ) -> None:
+        while True:
+            generation = state.wait_until_active()
+            if generation is None:
+                return
+            collector = weak_self()
+            if collector is None:
+                return
+            next_snapshot = timer() + collector.interval
+            del collector
+            while True:
+                collector = weak_self()
+                if collector is None:
+                    return
+                interval = collector.interval
+                if state.is_current(generation):
+                    collector.take_snapshots()
+                del collector
+                if not state.wait_next_tick(generation, next_snapshot):
+                    break
+                next_snapshot += interval
+
     def _target(self) -> None:
-        self._daemon_running.wait()
-        while self._daemon_running.is_set():
-            next_snapshot = timer() + self.interval
-            self.take_snapshots()
-            time.sleep(max(0.0, next_snapshot - timer()))
-            next_snapshot += self.interval
+        self._run_daemon(ref(self), self._daemon_state)
+
+
+class _DaemonState:  # pylint: disable=missing-class-docstring,missing-function-docstring
+    def __init__(self) -> None:
+        self.condition: threading.Condition = threading.Condition()
+        self.running: bool = False
+        self.stopped: bool = False
+        self.generation: int = 0
+
+    def update(self, *, running: bool, stopped: bool = False) -> None:
+        with self.condition:
+            self.running = running
+            if running:
+                self.generation += 1
+            if stopped:
+                self.stopped = True
+            self.condition.notify_all()
+
+    def is_current(self, generation: int) -> bool:
+        return self.running and not self.stopped and self.generation == generation
+
+    def wait_until_active(self) -> int | None:
+        with self.condition:
+            while not (self.running or self.stopped):
+                self.condition.wait()
+            return None if self.stopped else self.generation
+
+    def wait_next_tick(self, generation: int, next_snapshot: float) -> bool:
+        with self.condition:
+            while self.is_current(generation):
+                timeout = next_snapshot - timer()
+                if timeout <= 0.0:
+                    break
+                self.condition.wait(timeout=timeout)
+            return self.is_current(generation)
 
 
 class _MetricBuffer:  # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-instance-attributes
@@ -815,6 +886,11 @@ class _MetricBuffer:  # pylint: disable=missing-class-docstring,missing-function
             timestamp = timer()
         if epoch_timestamp is None:
             epoch_timestamp = time.time()
+
+        if timestamp < self.start_timestamp:
+            if self.prev is not None:
+                self.prev.add(metrics, timestamp=timestamp, epoch_timestamp=epoch_timestamp)
+            return
 
         for key in set(self.buffer).difference(metrics):
             self.buffer[key].add(math.nan, timestamp=timestamp)
@@ -885,15 +961,19 @@ class _StatisticsMaintainer:  # pylint: disable=missing-class-docstring,missing-
         self.last_timestamp = timestamp
 
     def mean(self) -> float:
-        if self.integral is None:
+        if self.integral is None or self.last_value is None:
             return math.nan
 
         if self.has_nan:
-            return self.integral / (self.last_timestamp - self.start_timestamp)
+            duration = self.last_timestamp - self.start_timestamp
+            return self.integral / duration if duration > 0.0 else self.last_value
 
         timestamp = timer()
-        integral = self.integral + self.last_value * (timestamp - self.last_timestamp)  # type: ignore[operator]
-        return integral / (timestamp - self.start_timestamp)
+        duration = timestamp - self.start_timestamp
+        if duration <= 0.0:
+            return self.last_value
+        integral = self.integral + self.last_value * (timestamp - self.last_timestamp)
+        return integral / duration
 
     def min(self) -> float:
         if self.min_value is None:
