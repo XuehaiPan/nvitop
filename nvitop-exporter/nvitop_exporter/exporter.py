@@ -53,6 +53,8 @@ class PrometheusExporter:  # pylint: disable=too-many-instance-attributes
         self.registry = registry
         self.interval = interval
         self.alive_interfaces: set[str] = set()
+        self.alive_partitions: set[str] = set()
+        self.alive_mountpoints: set[str] = set()
         self.alive_pids: dict[Device, set[tuple[int, str]]] = {
             device: set() for device in self.devices
         }
@@ -484,15 +486,15 @@ class PrometheusExporter:  # pylint: disable=too-many-instance-attributes
                 self.update_device(device)
             time.sleep(max(0.0, next_update_time - time.monotonic()))
 
-    def update_host(self) -> None:  # pylint: disable=too-many-locals
+    def update_host(self) -> None:  # pylint: disable=too-many-locals,too-many-branches
         """Update metrics for the host."""
         load_average = host.load_average()
         if load_average is None:
             load_average = (0.0, 0.0, 0.0)  # type: ignore[unreachable]
         virtual_memory = host.virtual_memory()
         swap_memory = host.swap_memory()
-        net_io_counters = host.net_io_counters(pernic=True)  # type: ignore[attr-defined]
-        disk_io_counters = host.disk_io_counters(perdisk=True)  # type: ignore[attr-defined]
+        net_io_counters = host.net_io_counters(pernic=True) or {}  # type: ignore[attr-defined]
+        disk_io_counters = host.disk_io_counters(perdisk=True) or {}  # type: ignore[attr-defined]
 
         for gauge, value in (
             (self.host_uptime, host.uptime()),
@@ -537,6 +539,10 @@ class PrometheusExporter:  # pylint: disable=too-many-instance-attributes
                 except KeyError:  # noqa: PERF203
                     pass
 
+        alive_partitions = self.alive_partitions
+        previous_alive_partitions = alive_partitions.copy()
+        alive_partitions.clear()
+
         for partition, disk_io_counter in disk_io_counters.items():
             for gauge, value in (
                 (self.host_disk_io_read_data, disk_io_counter.read_bytes / MiB),
@@ -544,9 +550,25 @@ class PrometheusExporter:  # pylint: disable=too-many-instance-attributes
             ):
                 gauge.labels(hostname=self.hostname, partition=partition).set(value)
 
-        for partition in host.disk_partitions():  # type: ignore[attr-defined]
+        alive_partitions.update(disk_io_counters)
+        for partition in previous_alive_partitions.difference(alive_partitions):
+            for collector in (
+                self.host_disk_io_read_data,
+                self.host_disk_io_write_data,
+            ):
+                try:
+                    collector.remove(self.hostname, partition)
+                except KeyError:  # noqa: PERF203
+                    pass
+
+        alive_mountpoints = self.alive_mountpoints
+        previous_alive_mountpoints = alive_mountpoints.copy()
+        alive_mountpoints.clear()
+
+        for disk_partition in host.disk_partitions() or ():  # type: ignore[attr-defined]
+            mountpoint = disk_partition.mountpoint
             try:
-                partition_usage = host.disk_usage(partition.mountpoint)  # type: ignore[attr-defined]
+                partition_usage = host.disk_usage(mountpoint)  # type: ignore[attr-defined]
             except (OSError, host.PsutilError):
                 continue
             for gauge, value in (
@@ -555,7 +577,20 @@ class PrometheusExporter:  # pylint: disable=too-many-instance-attributes
                 (self.host_disk_usage_free, partition_usage.free / MiB),
                 (self.host_disk_usage_percent, partition_usage.percent),
             ):
-                gauge.labels(hostname=self.hostname, mountpoint=partition.mountpoint).set(value)
+                gauge.labels(hostname=self.hostname, mountpoint=mountpoint).set(value)
+            alive_mountpoints.add(mountpoint)
+
+        for mountpoint in previous_alive_mountpoints.difference(alive_mountpoints):
+            for collector in (
+                self.host_disk_usage_total,
+                self.host_disk_usage_used,
+                self.host_disk_usage_free,
+                self.host_disk_usage_percent,
+            ):
+                try:
+                    collector.remove(self.hostname, mountpoint)
+                except KeyError:  # noqa: PERF203
+                    pass
 
     def update_device(self, device: Device) -> None:  # pylint: disable=too-many-locals
         """Update metrics for a single device."""

@@ -174,6 +174,8 @@ def parse_arguments() -> argparse.Namespace:
     )
 
     args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error(f'`--port` must be between 1 and 65535, got {args.port}.')
     if args.interval < 0.25:
         parser.error(
             f'the interval {args.interval:0.2g}s is too short, which may cause performance issues. '
