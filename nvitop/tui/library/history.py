@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import functools
 import itertools
+import math
 import threading
 import time
 from collections import deque
@@ -18,6 +19,8 @@ from nvitop.api import NA
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from typing_extensions import ParamSpec  # Python 3.11+
+
+    from nvitop.api import NaType
 
     _P = ParamSpec('_P')
     _T = TypeVar('_T')
@@ -231,10 +234,12 @@ class HistoryGraph:  # pylint: disable=too-many-instance-attributes
         except ValueError:
             return NA
 
-    def add(self, value: float) -> None:
-        if value is NA:  # type: ignore[comparison-overlap]
-            value = self.baseline - 0.1  # type: ignore[unreachable]
+    def add(self, value: float | NaType) -> None:
+        if value is NA:
+            value = self.baseline - 0.1
         assert isinstance(value, (int, float))
+        if math.isnan(value):
+            value = self.baseline - 0.1
 
         with self.write_lock:
             if self.reversed_history[-1] == self._max_value_maintainer[0]:
@@ -308,12 +313,12 @@ class HistoryGraph:  # pylint: disable=too-many-instance-attributes
         self,
         func: Callable[_P, _T],
         *,
-        get_value: Callable[[_T], float] | None = None,
+        get_value: Callable[[_T], float | NaType] | None = None,
     ) -> Callable[_P, _T]:
         @functools.wraps(func)
         def wrapped(*args: _P.args, **kwargs: _P.kwargs) -> _T:
             self.last_retval = retval = func(*args, **kwargs)
-            value: float = get_value(retval) if get_value is not None else retval  # type: ignore[assignment]
+            value: float | NaType = get_value(retval) if get_value is not None else retval  # type: ignore[assignment]
             self.add(value)
             return retval
 
@@ -358,30 +363,48 @@ class BufferedHistoryGraph(HistoryGraph):
         self.start_time: float = time.monotonic()
         self.last_update_time: float = self.start_time
         self.buffer: list[float] = []
+        self._has_na: bool = False
 
     @property
     def last_value(self) -> float:
         last_value = super().last_value
-        if last_value < self.baseline and len(self.buffer) > 0:
-            return sum(self.buffer) / len(self.buffer)
+        if last_value < self.baseline:
+            buffer = self.buffer.copy()
+            if len(buffer) > 0:
+                return sum(buffer) / len(buffer)
         return last_value
 
-    def add(self, value: float) -> None:
-        if value is NA:  # type: ignore[comparison-overlap]
-            value = self.baseline - 0.1  # type: ignore[unreachable]
-        assert isinstance(value, (int, float))
+    def add(self, value: float | NaType) -> None:
+        if value is NA:
+            sample: float | None = None
+        else:
+            assert isinstance(value, (int, float))
+            sample = None if math.isnan(value) else float(value)
 
         timestamp = time.monotonic()
         timedelta = timestamp - self.last_update_time
-        if len(self.buffer) > 0 and timedelta >= self.interval:
-            new_value = sum(self.buffer) / len(self.buffer)
-            self.buffer.clear()
+        if (len(self.buffer) > 0 or self._has_na) and timedelta >= self.interval:
+            if len(self.buffer) > 0:
+                new_value = sum(self.buffer) / len(self.buffer)
+            else:
+                new_value = self.baseline - 0.1
+
             last_value = self.reversed_history[0]
             if last_value >= self.baseline:
                 n_interval = int(timedelta / self.interval)
-                for i in range(1, n_interval):
-                    super().add(last_value + (i / n_interval) * (new_value - last_value))
+                if new_value >= self.baseline:
+                    for i in range(1, n_interval):
+                        super().add(last_value + (i / n_interval) * (new_value - last_value))
+                else:
+                    for _ in range(1, n_interval):
+                        super().add(new_value)
             super().add(new_value)
 
+            self.buffer.clear()
+            self._has_na = False
             self.last_update_time += (timedelta // self.interval) * self.interval
-        self.buffer.append(value)
+
+        if sample is None:
+            self._has_na = True
+        else:
+            self.buffer.append(sample)
