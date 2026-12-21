@@ -64,7 +64,7 @@ import sys
 import warnings
 from typing import TYPE_CHECKING, Literal, cast, overload
 
-from nvitop.api import Device, GpuProcess, NaType, Snapshot, colored, host, human2bytes, libnvml
+from nvitop.api import NA, Device, GpuProcess, NaType, Snapshot, colored, host, human2bytes, libnvml
 from nvitop.version import __version__
 
 
@@ -226,10 +226,15 @@ def select_devices(
             for device in available_devices:
                 as_free_memory = 0
                 for process in device.real.processes().values():
-                    if process.username() in free_accounts:
-                        as_free_memory += process.gpu_memory()
-                device.memory_free += as_free_memory
-                device.memory_used -= as_free_memory
+                    username = process.username()
+                    if username is not NA and username in free_accounts:
+                        gpu_memory = process.gpu_memory()
+                        if not math.isnan(gpu_memory):
+                            as_free_memory += gpu_memory
+                if not math.isnan(device.memory_free):
+                    device.memory_free += as_free_memory
+                if not math.isnan(device.memory_used):
+                    device.memory_used -= as_free_memory
 
     def filter_func(
         criteria: Callable[[Snapshot], bool],

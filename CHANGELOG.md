@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Skip processes with unknown owners or GPU memory usage when calculating free memory in `nvisel --account-as-free` and `select_devices(..., free_accounts=...)` by [@chuanfeng-he](https://github.com/chuanfeng-he) in [#246](https://github.com/XuehaiPan/nvitop/pull/246).
 - Skip GPUs with unknown free or total memory when applying the corresponding minimum in `nvisel` and `select_devices()` by [@Chorispora](https://github.com/Chorispora) in [#244](https://github.com/XuehaiPan/nvitop/pull/244).
 - Fix missing GPU process metrics when no other code holds the root `HostProcess` objects used by `ResourceMetricCollector` by [@Chorispora](https://github.com/Chorispora) in [#243](https://github.com/XuehaiPan/nvitop/pull/243).
 - Reduce spurious zero CPU utilization readings in the process-metrics screen and treeview by [@arinawang11](https://github.com/arinawang11) in [#237](https://github.com/XuehaiPan/nvitop/pull/237).
