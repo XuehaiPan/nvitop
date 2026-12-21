@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Use percentage suffixes in TUI and Grafana column headers, such as `CPU%` and `GMBW%` rather than `%CPU` and `%GMBW`.
+- Compact the process panel before the host panel in the TUI's `auto` mode to keep host graphs visible in shorter terminals by [@XuehaiPan](https://github.com/XuehaiPan).
+- Use percentage suffixes in TUI and Grafana column headers, such as `CPU%` and `GMBW%` rather than `%CPU` and `%GMBW` by [@XuehaiPan](https://github.com/XuehaiPan).
 - Require Grafana 12.3 or later for the `nvitop-exporter` dashboard by [@XuehaiPan](https://github.com/XuehaiPan) in [#245](https://github.com/XuehaiPan/nvitop/pull/245).
 
 ### Fixed

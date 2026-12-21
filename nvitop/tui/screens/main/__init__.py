@@ -136,13 +136,13 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
             + self.host_panel.full_height
             + self.process_panel.full_height,
             self.device_panel.compact_height
-            + self.host_panel.compact_height
-            + self.process_panel.full_height,
+            + self.host_panel.full_height
+            + self.process_panel.compact_height,
         ]
         if self.mode == 'auto':
             self.compact = height < heights[0]
-            self.host_panel.compact = height < heights[1]
-            self.process_panel.compact = height < heights[-1]
+            self.process_panel.compact = height < heights[1]
+            self.host_panel.compact = height < heights[-1]
         else:
             self.compact = self.mode == 'compact'
             self.host_panel.compact = self.compact
