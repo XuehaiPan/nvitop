@@ -64,17 +64,7 @@ import sys
 import warnings
 from typing import TYPE_CHECKING, Literal, cast, overload
 
-from nvitop.api import (
-    NA,
-    Device,
-    GpuProcess,
-    NaType,
-    Snapshot,
-    colored,
-    host,
-    human2bytes,
-    libnvml,
-)
+from nvitop.api import NA, Device, GpuProcess, NaType, Snapshot, colored, host, human2bytes, libnvml
 from nvitop.version import __version__
 
 
