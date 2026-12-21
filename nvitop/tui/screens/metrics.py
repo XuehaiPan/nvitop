@@ -22,6 +22,7 @@ from nvitop.tui.library import (
     BufferedHistoryGraph,
     GpuProcess,
     HistoryGraph,
+    NaType,
     Selection,
     WideString,
     bytes2human,
@@ -49,6 +50,9 @@ def get_yticks(history: HistoryGraph, y_offset: int) -> list[tuple[int, int]]:
     max_bound = history.max_bound
     scale: float = history.scale  # type: ignore[attr-defined]
     upsidedown = history.upsidedown
+
+    if bound <= baseline or max_bound <= baseline or scale <= 0.0:
+        return []
 
     def p2h_f(p: int) -> float:
         return 0.01 * scale * p * (max_bound - baseline) * (height - 1) / (bound - baseline)
@@ -145,9 +149,9 @@ class ProcessMetricsScreen(BaseSelectableScreen):  # pylint: disable=too-many-in
             self.disable()
             return
 
-        total_host_memory = host.virtual_memory().total
+        total_host_memory: int | NaType = host.virtual_memory().total
         total_host_memory_human = bytes2human(total_host_memory)
-        total_gpu_memory = self.process.device.memory_total()
+        total_gpu_memory: int | NaType = self.process.device.memory_total()
         total_gpu_memory_human = bytes2human(total_gpu_memory)
 
         def format_cpu_percent(value: float) -> str:
@@ -163,36 +167,44 @@ class ProcessMetricsScreen(BaseSelectableScreen):  # pylint: disable=too-many-in
         def format_host_memory(value: float) -> str:
             if value is NA:  # type: ignore[comparison-overlap]
                 return f'HOST-MEM: {value}'  # type: ignore[unreachable]
-            return (
-                f'HOST-MEM: {bytes2human(value)} '
-                f'({round(100.0 * value / total_host_memory, 1):.1f}%)'
-            )
+            if isinstance(total_host_memory, (int, float)) and total_host_memory > 0:
+                return (
+                    f'HOST-MEM: {bytes2human(value)} '
+                    f'({round(100.0 * value / total_host_memory, 1):.1f}%)'
+                )
+            return f'HOST-MEM: {bytes2human(value)} ({NA})'
 
         def format_max_host_memory(value: float) -> str:
             if value is NA:  # type: ignore[comparison-overlap]
                 return f'MAX HOST-MEM: {value}'  # type: ignore[unreachable]
-            return (
-                f'MAX HOST-MEM: {bytes2human(value)} '
-                f'({round(100.0 * value / total_host_memory, 1):.1f}%) '
-                f'/ {total_host_memory_human}'
-            )
+            if isinstance(total_host_memory, (int, float)) and total_host_memory > 0:
+                return (
+                    f'MAX HOST-MEM: {bytes2human(value)} '
+                    f'({round(100.0 * value / total_host_memory, 1):.1f}%) '
+                    f'/ {total_host_memory_human}'
+                )
+            return f'MAX HOST-MEM: {bytes2human(value)} ({NA}) / {total_host_memory_human}'
 
         def format_gpu_memory(value: float) -> str:
-            if value is not NA and total_gpu_memory is not NA:  # type: ignore[comparison-overlap]
+            if value is NA:  # type: ignore[comparison-overlap]
+                return f'GPU-MEM: {value}'  # type: ignore[unreachable]
+            if isinstance(total_gpu_memory, (int, float)) and total_gpu_memory > 0:
                 return (
                     f'GPU-MEM: {bytes2human(value)} '
                     f'({round(100.0 * value / total_gpu_memory, 1):.1f}%)'
                 )
-            return f'GPU-MEM: {value}'
+            return f'GPU-MEM: {bytes2human(value)} ({NA})'
 
         def format_max_gpu_memory(value: float) -> str:
-            if value is not NA and total_gpu_memory is not NA:  # type: ignore[comparison-overlap]
+            if value is NA:  # type: ignore[comparison-overlap]
+                return f'MAX GPU-MEM: {value}'  # type: ignore[unreachable]
+            if isinstance(total_gpu_memory, (int, float)) and total_gpu_memory > 0:
                 return (
                     f'MAX GPU-MEM: {bytes2human(value)} '
                     f'({round(100.0 * value / total_gpu_memory, 1):.1f}%) '
                     f'/ {total_gpu_memory_human}'
                 )
-            return f'MAX GPU-MEM: {value}'
+            return f'MAX GPU-MEM: {bytes2human(value)} ({NA}) / {total_gpu_memory_human}'
 
         def format_sm(value: float) -> str:
             if value is NA:  # type: ignore[comparison-overlap]
@@ -220,7 +232,11 @@ class ProcessMetricsScreen(BaseSelectableScreen):  # pylint: disable=too-many-in
             )
             self.used_host_memory = BufferedHistoryGraph(
                 interval=1.0,
-                upperbound=total_host_memory,
+                upperbound=(
+                    float(total_host_memory)
+                    if isinstance(total_host_memory, (int, float)) and total_host_memory > 0
+                    else 1.0
+                ),
                 width=self.left_width,
                 height=self.lower_height,
                 baseline=0.0,
@@ -231,7 +247,11 @@ class ProcessMetricsScreen(BaseSelectableScreen):  # pylint: disable=too-many-in
             )
             self.used_gpu_memory = BufferedHistoryGraph(
                 interval=1.0,
-                upperbound=total_gpu_memory or 1.0,  # type: ignore[arg-type]
+                upperbound=(
+                    float(total_gpu_memory)
+                    if isinstance(total_gpu_memory, (int, float)) and total_gpu_memory > 0
+                    else 1.0
+                ),
                 width=self.right_width,
                 height=self.upper_height,
                 baseline=0.0,
@@ -443,7 +463,7 @@ class ProcessMetricsScreen(BaseSelectableScreen):  # pylint: disable=too-many-in
                     (' SM%', str(process.gpu_sm_utilization).rjust(4)),
                     ('GMBW%', str(process.gpu_memory_utilization).rjust(5)),
                     ('ENC%', str(process.gpu_encoder_utilization).rjust(4)),
-                    ('DEC%', str(process.gpu_encoder_utilization).rjust(4)),
+                    ('DEC%', str(process.gpu_decoder_utilization).rjust(4)),
                     ('  CPU%', process.cpu_percent_string.rjust(6)),
                     (' MEM%', process.memory_percent_string.rjust(5)),
                     (' TIME', (' ' + process.running_time_human).rjust(5)),
