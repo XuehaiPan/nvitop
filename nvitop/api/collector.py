@@ -725,11 +725,24 @@ class ResourceMetricCollector:  # pylint: disable=too-many-instance-attributes
             {
                 'host/cpu_percent (%)': host.cpu_percent(),
                 'host/memory_percent (%)': host.memory_percent(),
-                'host/swap_percent (%)': host.swap_percent(),
                 'host/memory_used (GiB)': host.virtual_memory().used / GiB,
             },
         )
-        load_average = host.load_average()
+        # On Windows, psutil raises RuntimeError if a PDH counter is unavailable.
+        # Read these independently so one missing counter doesn't stop GPU sampling.
+        try:
+            metrics['host/swap_percent (%)'] = host.swap_percent()
+        except RuntimeError:
+            if not host.WINDOWS:
+                raise
+            metrics['host/swap_percent (%)'] = math.nan
+
+        try:
+            load_average = host.load_average()
+        except RuntimeError:
+            if not host.WINDOWS:
+                raise
+            load_average = None
         if load_average is not None:
             metrics.update(
                 {
