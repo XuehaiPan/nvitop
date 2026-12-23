@@ -275,12 +275,18 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
 
         super().poke()
 
+    def _format_load_average(self) -> str:
+        def format_value(value: float | NaType) -> str:
+            if value is NA:
+                return f'{NA:>5}'
+            return f'{value:5.2f}'[:5] if value < 10000.0 else '9999+'
+
+        return 'Load Average: ' + ' '.join(map(format_value, self.load_average))
+
     def draw(self) -> None:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
         self.color_reset()
 
-        load_average = 'Load Average: {} {} {}'.format(
-            *(f'{value:5.2f}'[:5] if value < 10000.0 else '9999+' for value in self.load_average),
-        )
+        load_average = self._format_load_average()
 
         if self.compact:
             width_right = len(load_average) + 4
@@ -428,9 +434,7 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
         self.swap_memory = host.swap_memory()
         self.load_average = host.load_average()
 
-        load_average = 'Load Average: {} {} {}'.format(
-            *(f'{value:5.2f}'[:5] if value < 10000.0 else '9999+' for value in self.load_average),
-        )
+        load_average = self._format_load_average()
 
         width_right = len(load_average) + 4
         width_left = self.width - 2 - width_right
