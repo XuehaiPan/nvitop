@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone, tzinfo
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -18,22 +19,20 @@ class RunningTimeTests(TestCase):
         before = timezone(timedelta(hours=offset_before))
         after = timezone(timedelta(hours=offset_after))
 
-        class FixedClock(datetime):
-            @classmethod
-            def now(cls, tz: tzinfo | None = None) -> datetime:
-                if tz is None:
-                    return current.astimezone(after).replace(tzinfo=None)
-                return current.astimezone(tz)
+        def now(tz: tzinfo | None = None) -> datetime:
+            if tz is None:
+                return current.astimezone(after).replace(tzinfo=None)
+            return current.astimezone(tz)
 
-            @classmethod
-            def fromtimestamp(cls, timestamp: float, tz: tzinfo | None = None) -> datetime:
-                if tz is None:
-                    return datetime.fromtimestamp(timestamp, before).replace(tzinfo=None)
-                return datetime.fromtimestamp(timestamp, tz)
+        def fromtimestamp(timestamp: float, tz: tzinfo | None = None) -> datetime:
+            if tz is None:
+                return datetime.fromtimestamp(timestamp, before).replace(tzinfo=None)
+            return datetime.fromtimestamp(timestamp, tz)
 
         proc = Mock(spec=HostProcess)
         proc.create_time.return_value = started.timestamp()
-        with patch('nvitop.api.process.datetime.datetime', FixedClock):
+        clock = SimpleNamespace(now=now, fromtimestamp=fromtimestamp)
+        with patch('nvitop.api.process.datetime.datetime', clock):
             assert HostProcess.running_time(proc) == elapsed
 
     def test_running_time_spanning_spring_forward(self) -> None:
