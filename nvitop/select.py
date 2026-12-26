@@ -192,6 +192,7 @@ def select_devices(
             A list of accounts whose used GPU memory needs be considered as free memory.
         sort (bool):
             If :data:`True`, sort the selected devices by memory usage and GPU utilization.
+            Prefer known readings to unavailable readings for each metric.
 
     Returns:
         A list of the device identifiers.
@@ -292,13 +293,20 @@ def select_devices(
 
     available_devices = list(available_devices)
     if sort:
+
+        def metric_key(value: float | NaType, *, descending: bool = False) -> tuple[bool, float]:
+            # Treat all missing readings as equal, so later metrics can still break ties.
+            if isinstance(value, NaType) or math.isnan(value):
+                return True, 0.0
+            return False, -value if descending else value
+
         available_devices.sort(
             key=lambda device: (
                 device.loosen_constraints,
-                (not math.isnan(device.memory_free), -device.memory_free),  # descending
-                (not math.isnan(device.memory_used), -device.memory_used),  # descending
-                (not math.isnan(device.gpu_utilization), device.gpu_utilization),  # ascending
-                (not math.isnan(device.memory_utilization), device.memory_utilization),  # ascending
+                metric_key(device.memory_free, descending=True),
+                metric_key(device.memory_used, descending=True),
+                metric_key(device.gpu_utilization),
+                metric_key(device.memory_utilization),
                 -device.physical_index,  # descending to keep <GPU 0> free
             ),
         )
