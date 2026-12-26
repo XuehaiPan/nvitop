@@ -317,7 +317,10 @@ class HostProcess(host.Process, ABC):
             host.AccessDenied:
                 If the user does not have read privilege to the process' status file.
         """
-        return datetime.datetime.now() - datetime.datetime.fromtimestamp(self.create_time())
+        # Local clock offsets can change during a process's lifetime (e.g. at DST transitions).
+        now = datetime.datetime.now(datetime.timezone.utc)
+        started = datetime.datetime.fromtimestamp(self.create_time(), datetime.timezone.utc)
+        return now - started
 
     def running_time_human(self) -> str:
         """Return the elapsed time this process has been running in human-readable format.
