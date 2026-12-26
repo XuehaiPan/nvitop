@@ -47,6 +47,9 @@ jobs:
           python -m nvitop.select --version
           python -m nvitop.select --help
 
+      - name: Hardware-independent unit tests
+        run: python -m unittest discover -s tests
+
       - name: Install dependencies for nvitop-exporter
         run: |
           python -m pip install -r nvitop-exporter/requirements.txt
