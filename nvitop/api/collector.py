@@ -153,17 +153,16 @@ def take_snapshots(
         gpu_processes = [gpu_processes]
 
     if gpu_processes is not None and gpu_processes is not True:
-        if gpu_processes:  # is a non-empty list/tuple
-            gpu_processes = list(gpu_processes)
+        # Even an empty generator is truthy. Check the requested processes after materializing it.
+        gpu_processes = [] if gpu_processes is False else list(gpu_processes)
+        if gpu_processes:
             process_devices = _unique(process.device for process in gpu_processes)
             for device in process_devices:
                 device.processes()  # update GPU status for requested GPU processes
             if devices is None:
                 devices = process_devices
-        else:
-            gpu_processes = []  # False or empty list/tuple
-            if devices is None:
-                devices = Device.all()
+        elif devices is None:
+            devices = Device.all()
     else:
         if devices is None:
             physical_devices = Device.all()
