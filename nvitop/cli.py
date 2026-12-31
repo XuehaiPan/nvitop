@@ -104,6 +104,12 @@ def parse_arguments() -> argparse.Namespace:
         help='Use ASCII characters only, which is useful for terminals without Unicode support.',
     )
     parser.add_argument(
+        '--no-cpu',
+        dest='no_cpu',
+        action='store_true',
+        help='Hide the CPU usage section (CPU utilization and load average) in the host panel.',
+    )
+    parser.add_argument(
         '--readonly',
         dest='readonly',
         action='store_true',
@@ -366,6 +372,7 @@ def main() -> int:
                     devices,
                     filters,
                     no_unicode=args.no_unicode,
+                    no_cpu=args.no_cpu,
                     mode=args.monitor,
                     interval=args.interval,
                     readonly=args.readonly,
@@ -378,7 +385,13 @@ def main() -> int:
             messages.append(f'ERROR: Failed to initialize `curses` ({ex})')
 
     if tui is None:
-        tui = TUI(devices, filters, no_unicode=args.no_unicode, readonly=args.readonly)
+        tui = TUI(
+            devices,
+            filters,
+            no_unicode=args.no_unicode,
+            no_cpu=args.no_cpu,
+            readonly=args.readonly,
+        )
         if not sys.stdout.isatty():
             parent = HostProcess().parent()
             if parent is not None:

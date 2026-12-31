@@ -46,6 +46,7 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
         filters: Iterable[Callable[[Snapshot], bool]],
         *,
         no_unicode: bool,
+        no_cpu: bool = False,
         mode: MonitorMode,
         win: curses.window | None,
         root: TUI,
@@ -76,6 +77,7 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
         self.host_panel: HostPanel = HostPanel(
             self.device_panel.leaf_devices,
             compact,
+            no_cpu=no_cpu,
             win=win,
             root=root,
         )

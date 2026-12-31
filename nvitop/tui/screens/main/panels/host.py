@@ -44,6 +44,7 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
         devices: list[Device | MigDevice],
         compact: bool,
         *,
+        no_cpu: bool = False,
         win: curses.window | None,
         root: TUI,
     ) -> None:
@@ -51,17 +52,18 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
 
         self.devices: list[Device | MigDevice] = devices
         self.device_count: int = len(self.devices)
+        self.no_cpu: bool = no_cpu
 
         if win is not None:
             self.average_gpu_memory_percent: HistoryGraph | None = None
             self.average_gpu_utilization: HistoryGraph | None = None
             self.enable_history()
 
-        self._compact: bool = compact
+        self._compact: bool = compact or no_cpu
         self.width: int = max(79, root.width)
-        self.full_height: int = 12
-        self.compact_height: int = 2
-        self.height: int = self.compact_height if compact else self.full_height
+        self.full_height: int = 1 if no_cpu else 12
+        self.compact_height: int = 1 if no_cpu else 2
+        self.height: int = self.compact_height if self.compact else self.full_height
 
         self.cpu_percent: float = NA  # type: ignore[assignment]
         self.load_average: tuple[float, float, float] = (NA, NA, NA)  # type: ignore[assignment]
@@ -95,11 +97,11 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
 
     @property
     def compact(self) -> bool:
-        return self._compact or self.no_unicode
+        return self._compact or self.no_unicode or self.no_cpu
 
     @compact.setter
     def compact(self, value: bool) -> None:
-        value = value or self.no_unicode
+        value = value or self.no_unicode or self.no_cpu
         if self._compact != value:
             self.need_redraw = True
             self._compact = value
@@ -195,12 +197,13 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
         cls.SNAPSHOT_INTERVAL = min(interval / 3.0, 0.5)
 
     def take_snapshots(self) -> None:
-        host.cpu_percent()
+        if not self.no_cpu:
+            host.cpu_percent()
+            self.load_average = host.load_average()
+            self.cpu_percent = host.cpu_percent.history.last_value
         host.virtual_memory()
         host.swap_memory()
-        self.load_average = host.load_average()
 
-        self.cpu_percent = host.cpu_percent.history.last_value
         self.virtual_memory = host.virtual_memory.history.last_retval  # type: ignore[attr-defined]
         self.swap_memory = host.swap_memory.history.last_retval  # type: ignore[attr-defined]
 
@@ -285,15 +288,6 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
         if self.compact:
             width_right = len(load_average) + 4
             width_left = self.width - 2 - width_right
-            cpu_bar = '[ {} ]'.format(
-                make_bar_chart(
-                    'CPU',
-                    self.cpu_percent,
-                    width_left - 4,
-                    extra_text=f'UPTIME: {timedelta2human(host.uptime(), round=True)}',
-                    extra_blank=' ',
-                ),
-            )
             memory_bar = '[ {} ]'.format(
                 make_bar_chart(
                     'MEM',
@@ -308,6 +302,26 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
                     'SWP',
                     self.swap_memory.percent,
                     width_right - 4,
+                ),
+            )
+            if self.no_cpu:
+                self.addstr(self.y, self.x, f'{memory_bar}  {swap_bar}')
+                self.color_at(self.y, self.x, width=width_left, fg='magenta', attr='bold')
+                self.color_at(
+                    self.y,
+                    self.x + width_left + 2,
+                    width=width_right,
+                    fg='blue',
+                    attr='bold',
+                )
+                return
+            cpu_bar = '[ {} ]'.format(
+                make_bar_chart(
+                    'CPU',
+                    self.cpu_percent,
+                    width_left - 4,
+                    extra_text=f'UPTIME: {timedelta2human(host.uptime(), round=True)}',
+                    extra_blank=' ',
                 ),
             )
             self.addstr(self.y, self.x, f'{cpu_bar}  ( {load_average} )')
@@ -423,10 +437,11 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
         return 79
 
     def print(self) -> None:
-        self.cpu_percent = host.cpu_percent()
+        if not self.no_cpu:
+            self.cpu_percent = host.cpu_percent()
+            self.load_average = host.load_average()
         self.virtual_memory = host.virtual_memory()
         self.swap_memory = host.swap_memory()
-        self.load_average = host.load_average()
 
         load_average = 'Load Average: {} {} {}'.format(
             *(f'{value:5.2f}'[:5] if value < 10000.0 else '9999+' for value in self.load_average),
@@ -434,15 +449,6 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
 
         width_right = len(load_average) + 4
         width_left = self.width - 2 - width_right
-        cpu_bar = '[ {} ]'.format(
-            make_bar_chart(
-                'CPU',
-                self.cpu_percent,
-                width_left - 4,
-                extra_text=f'UPTIME: {timedelta2human(host.uptime(), round=True)}',
-                extra_blank=' ',
-            ),
-        )
         memory_bar = '[ {} ]'.format(
             make_bar_chart(
                 'MEM',
@@ -454,16 +460,29 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
         )
         swap_bar = '[ {} ]'.format(make_bar_chart('SWP', self.swap_memory.percent, width_right - 4))
 
-        lines = [
-            '{}  {}'.format(
-                colored(cpu_bar, color='cyan', attrs=('bold',)),
-                colored(f'( {load_average} )', attrs=('bold',)),
-            ),
+        lines = []
+        if not self.no_cpu:
+            cpu_bar = '[ {} ]'.format(
+                make_bar_chart(
+                    'CPU',
+                    self.cpu_percent,
+                    width_left - 4,
+                    extra_text=f'UPTIME: {timedelta2human(host.uptime(), round=True)}',
+                    extra_blank=' ',
+                ),
+            )
+            lines.append(
+                '{}  {}'.format(
+                    colored(cpu_bar, color='cyan', attrs=('bold',)),
+                    colored(f'( {load_average} )', attrs=('bold',)),
+                ),
+            )
+        lines.append(
             '{}  {}'.format(
                 colored(memory_bar, color='magenta', attrs=('bold',)),
                 colored(swap_bar, color='blue', attrs=('bold',)),
             ),
-        ]
+        )
 
         lines = '\n'.join(lines)
         if self.no_unicode:
