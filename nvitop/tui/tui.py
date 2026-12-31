@@ -49,6 +49,7 @@ class TUI(DisplayableContainer[Union[BaseScreen, MessageBox]]):  # pylint: disab
         filters: Iterable[Callable[[Snapshot], bool]] = (),
         *,
         no_unicode: bool = False,
+        no_cpu: bool = False,
         mode: MonitorMode = 'auto',
         interval: float | None = None,
         readonly: bool = False,
@@ -62,6 +63,7 @@ class TUI(DisplayableContainer[Union[BaseScreen, MessageBox]]):  # pylint: disab
         self.termsize: tuple[int, int] | None = None
 
         self.no_unicode: bool = no_unicode
+        self.no_cpu: bool = no_cpu
         self.readonly: bool = readonly
 
         self.devices: list[Device] = devices
@@ -71,6 +73,7 @@ class TUI(DisplayableContainer[Union[BaseScreen, MessageBox]]):  # pylint: disab
             self.devices,
             filters,
             no_unicode=no_unicode,
+            no_cpu=no_cpu,
             mode=mode,
             win=win,
             root=self,
